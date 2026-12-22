@@ -1,0 +1,7 @@
+{
+  "display_name": "Spark Session Relay",
+  "description": "Notify a paired Antigravity conversation of an incoming Spark Session Relay message.",
+  "command": "/usr/bin/python3",
+  "args": ["-I", "sidecar.py"],
+  "restart_policy": "on-failure"
+}

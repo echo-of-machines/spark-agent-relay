@@ -1,0 +1,82 @@
+/* Codex desktop's default Linux type and color palette. Template values come from desktop_style.py for GTK 4.14 and newer. */
+.relay {
+  font-family: "Liberation Sans", "Arial", sans-serif;
+  font-size: $ui_size;
+  font-weight: 430;
+  background: $window_bg_color;
+  color: $window_fg_color;
+}
+.relay headerbar { background: transparent; color: inherit; box-shadow: none; }
+.relay headerbar windowcontrols button > image { background-color: transparent; }
+.relay headerbar windowcontrols button:hover > image { background-color: $border_color; }
+.relay .brand { font-size: 1em; font-weight: 600; margin-left: 2px; }
+.relay .content-area { margin: 20px 32px 28px; }
+.relay .heading { font-size: 1.43em; font-weight: 600; letter-spacing: -.35px; }
+.relay .count { font-size: 1em; color: $dim_label_color; }
+.relay .sheet {
+  background-color: $card_bg_color;
+  color: $window_fg_color;
+  border: 1px solid $border_color;
+  border-radius: 14px;
+  padding: 0 24px;
+}
+.relay .sheet separator { background-color: $border_color; }
+.relay .connection { padding: 20px 0; }
+.relay .secondary { color: $dim_label_color; font-size: .93em; }
+.relay .session { font-size: 1em; font-weight: 500; }
+.relay .code { font-family: "Liberation Mono", monospace; font-size: $code_size; }
+.relay .wire { min-width: 110px; color: $dim_label_color; }
+.relay .wire separator { background-color: currentColor; opacity: .4; }
+.relay .pin { min-width: 5px; min-height: 5px; border-radius: 50%; border: 1px solid currentColor; }
+.relay .empty { padding: 52px 0; color: $dim_label_color; }
+.relay .group-title { font-weight: 600; font-size: .93em; }
+.relay label.alert { color: $warning_color; font-size: .93em; }
+.relay .apps { margin-top: 6px; }
+.relay .app-name { font-weight: 500; font-size: .93em; }
+.relay .dot { min-height: 7px; min-width: 7px; border-radius: 50%; }
+.relay .dot.ok { background-color: $success_bg_color; }
+.relay .dot.warn { background-color: $warning_bg_color; }
+.relay .dot.bad { background-color: $error_bg_color; }
+.relay .dot.unknown { background-color: $dim_label_color; }
+.relay .compact { margin: 16px 16px 20px; }
+.relay .compact .sheet:not(.empty) { padding: 0 16px; }
+.relay .compact .connection { padding: 17px 0; }
+.relay .compact .heading { font-size: 1.29em; }
+.relay .compact .apps { font-size: .92em; }
+
+.relay dialog.alert sheet {
+  background-color: $dialog_bg_color;
+  color: $window_fg_color;
+  border: 1px solid $border_color;
+  border-radius: 20px;
+}
+.relay dialog.alert .title-2, .relay dialog.alert .title-4 {
+  font-size: 1.29em;
+  font-weight: 600;
+  letter-spacing: -.24px;
+}
+.relay dialog.alert .body { color: $dim_label_color; }
+.relay dialog.alert checkbutton { font-size: .93em; }
+.relay dialog.alert checkbutton check { border-radius: 5px; }
+.relay dialog.alert checkbutton check:checked {
+  background: $accent_bg_color;
+  color: white;
+}
+.relay dialog.alert button.text-button {
+  font-weight: 500;
+  font-size: 1em;
+  background: $button_bg;
+  color: $ink;
+  border-radius: 999px;
+  padding: 7px 14px;
+  min-height: 22px;
+  box-shadow: none;
+}
+.relay dialog.alert button.text-button:hover { background: $button_hover; }
+.relay dialog.alert button.text-button:active { background: $button_pressed; }
+.relay dialog.alert button.suggested-action {
+  background: $ink;
+  color: $window_bg_color;
+}
+.relay dialog.alert button.suggested-action:hover { background: $primary_hover; }
+.relay dialog.alert button.suggested-action:active { background: $primary_pressed; }
