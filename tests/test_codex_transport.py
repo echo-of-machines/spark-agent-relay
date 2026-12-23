@@ -10,9 +10,9 @@ import unittest
 import uuid
 from contextlib import closing
 
-from spark_session_relay.codex.ipc import CodexIPCClient
-from spark_session_relay.codex.transport import CodexTransport, sandbox_class
-from spark_session_relay.model import CodexTask, Message, MsgState, Readiness, Side
+from spark_agent_relay.codex.ipc import CodexIPCClient
+from spark_agent_relay.codex.transport import CodexTransport, sandbox_class
+from spark_agent_relay.model import CodexTask, Message, MsgState, Readiness, Side
 from tests.fakes import (FakeCodexDesktop, codex_rollout, codex_row, make_codex_db, make_file, test_paths,
                          write_chatgpt_metadata)
 
@@ -31,7 +31,7 @@ def message(body='please review the login fix'):
 
 
 def titled(msg):
-    return f'From Spark Session Relay [Claude session "Fix login bug" · pair 7f3a · 14:32]:\n{msg.body}'
+    return f'From Spark Agent Relay [Claude session "Fix login bug" · pair 7f3a · 14:32]:\n{msg.body}'
 
 
 async def eventually(predicate, timeout=1.0):
@@ -139,7 +139,7 @@ class SidebarNames(TransportTestCase):
         return thread_id
 
     async def test_the_sidebar_name_is_the_title(self):
-        thread_id = self.add_task('relay scratch', 'relay scratch: a test task for Spark Session Relay. Just reply OK.')
+        thread_id = self.add_task('relay scratch', 'relay scratch: a test task for Spark Agent Relay. Just reply OK.')
         self.assertEqual(self.t.task_row(thread_id)['title'], 'relay scratch')
 
     async def test_no_prompt_disclosure_when_there_is_no_name(self):
@@ -180,7 +180,7 @@ class GoneForGood(TransportTestCase):
         self.assertTrue(self.t.gone_for_good('no-such-thread'))
 
     async def test_an_unreadable_task_list_is_not_proof(self):
-        with self.assertLogs('spark_session_relay.codex.transport', 'WARNING'):
+        with self.assertLogs('spark_agent_relay.codex.transport', 'WARNING'):
             self.paths.codex_state_db.write_bytes(b'not a database' * 100)
             self.assertFalse(self.t.gone_for_good('no-such-thread'))
             self.assertIsNone(self.t.task_row(HELD))
@@ -359,7 +359,7 @@ class Deliver(TransportTestCase):
 
     async def test_no_client_found_after_owner_is_protocol_mismatch(self):
         self.desktop.start_turn = 'no-client-found'
-        with self.assertLogs('spark_session_relay.codex.transport', 'WARNING'):
+        with self.assertLogs('spark_agent_relay.codex.transport', 'WARNING'):
             result = await self.t.deliver(HELD, message(), 'text')
         self.assertEqual((result.state, result.detail, result.requeue),
                          (MsgState.FAILED, 'protocol mismatch suspected', False))
@@ -379,7 +379,7 @@ class Deliver(TransportTestCase):
         self.desktop.start_turn = 'hang'
         self.t.start_turn_timeout = 0.2
         msg = message()
-        with self.assertLogs('spark_session_relay.codex.transport', 'WARNING'):
+        with self.assertLogs('spark_agent_relay.codex.transport', 'WARNING'):
             result = await self.t.deliver(HELD, msg, titled(msg))
         self.assertEqual((result.state, result.requeue, result.info), (MsgState.UNCERTAIN, False, {}))
         self.assertEqual(self.desktop.turns, [(HELD, titled(msg))])      # it was written: never sent again
@@ -387,19 +387,19 @@ class Deliver(TransportTestCase):
 
     async def test_disconnect_after_write_is_uncertain(self):
         self.desktop.start_turn = 'disconnect'
-        with self.assertLogs('spark_session_relay.codex.transport', 'WARNING'):
+        with self.assertLogs('spark_agent_relay.codex.transport', 'WARNING'):
             result = await self.t.deliver(HELD, message(), 'text')
         self.assertEqual(result.state, MsgState.UNCERTAIN)
 
     async def test_ack_from_wrong_owner_is_uncertain(self):
         self.desktop.start_turn = 'wrong-owner'
-        with self.assertLogs('spark_session_relay.codex.transport', 'WARNING'):
+        with self.assertLogs('spark_agent_relay.codex.transport', 'WARNING'):
             self.assertEqual((await self.t.deliver(HELD, message(), 'text')).state, MsgState.UNCERTAIN)
 
     async def test_logs_never_contain_the_body(self):
         msg = message('SECRET-BODY-TEXT do not log me')
         self.t.start_turn_timeout = 0.2
-        with self.assertLogs('spark_session_relay', 'DEBUG') as logs:
+        with self.assertLogs('spark_agent_relay', 'DEBUG') as logs:
             for mode in ('no-client-found', 'hang', 'ok'):
                 self.desktop.start_turn, self.desktop.status[HELD] = mode, 'idle'
                 await self.t.deliver(HELD, msg, titled(msg))
@@ -415,7 +415,7 @@ class QueueFallback(TransportTestCase):
         self.t.queue.deliver = AsyncMock()
 
     async def test_offline_socket_uses_queue_for_a_saved_desktop_task(self):
-        from spark_session_relay.model import CODEX_QUEUE_ACCEPTED, Delivery
+        from spark_agent_relay.model import CODEX_QUEUE_ACCEPTED, Delivery
         self.t.queue.deliver.return_value = Delivery(MsgState.DELIVERED, CODEX_QUEUE_ACCEPTED)
         await self.stop_desktop()
         tasks = {task.thread_id: task for task in await self.t.tasks()}
@@ -495,7 +495,7 @@ class Versions(TransportTestCase):
 
     async def test_snapshot_protocol_warning_surfaces(self):
         self.desktop.snapshot_mode = 'version'
-        with self.assertLogs('spark_session_relay.codex.ipc', 'WARNING'):
+        with self.assertLogs('spark_agent_relay.codex.ipc', 'WARNING'):
             self.assertEqual(await self.t.readiness(HELD), Readiness.UNKNOWN)
         self.assertIn('version 12', self.t.version_status()['warning'])
 

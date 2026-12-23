@@ -1,4 +1,4 @@
-"""Tests for spark_session_relay.daemon: environment scrub, self-check, lock, degraded mode, start/stop order,
+"""Tests for spark_agent_relay.daemon: environment scrub, self-check, lock, degraded mode, start/stop order,
 signals and --diagnose.
 
 Everything runs on a Paths.for_test tree with a fake /proc. The transports, Claude discovery and
@@ -29,15 +29,15 @@ from unittest import mock
 
 import aiohttp
 
-from spark_session_relay import daemon
-from spark_session_relay.board import BoardEvents
-from spark_session_relay.claude.transport import ClaudeTransport
-from spark_session_relay.codex.transport import CodexTransport
-from spark_session_relay.config import EXIT_NOT_ALLOWED, EXIT_OK, EXIT_UNAVAILABLE, VERSION
-from spark_session_relay.identity import IdentityResolver
-from spark_session_relay.model import Caller, MsgState, Side
-from spark_session_relay.procfs import Proc
-from spark_session_relay.store import Store
+from spark_agent_relay import daemon
+from spark_agent_relay.board import BoardEvents
+from spark_agent_relay.claude.transport import ClaudeTransport
+from spark_agent_relay.codex.transport import CodexTransport
+from spark_agent_relay.config import EXIT_NOT_ALLOWED, EXIT_OK, EXIT_UNAVAILABLE, VERSION
+from spark_agent_relay.identity import IdentityResolver
+from spark_agent_relay.model import Caller, MsgState, Side
+from spark_agent_relay.procfs import Proc
+from spark_agent_relay.store import Store
 from tests.fakes import (FakeClaudeDiscovery, FakeClaudeTransport, FakeCodexTransport, StubIdentity, api_request,
                          claude_session, codex_task, load_cli_module, make_engine_exe, make_file, new_message,
                          new_pair, proc_self_status, relayd_process, set_proc_cmdline, test_paths, write_proc)
@@ -238,10 +238,10 @@ class LoggingTests(TempCase):
     def test_relayd_log_rotates_daily_and_keeps_14(self):
         undo = daemon.setup_logging(self.paths)
         try:
-            [handler] = [h for h in logging.getLogger('spark_session_relay').handlers
+            [handler] = [h for h in logging.getLogger('spark_agent_relay').handlers
                          if isinstance(h, logging.handlers.TimedRotatingFileHandler)]
             self.assertEqual((handler.when, handler.backupCount), ('MIDNIGHT', 14))
-            logging.getLogger('spark_session_relay.service').info('pair %s created', '7f3a')
+            logging.getLogger('spark_agent_relay.service').info('pair %s created', '7f3a')
             handler.flush()
         finally:
             undo()
@@ -249,7 +249,7 @@ class LoggingTests(TempCase):
         self.assertIn('pair 7f3a created', path.read_text())
         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(self.paths.logs_dir.stat().st_mode), 0o700)
-        self.assertNotIn(handler, logging.getLogger('spark_session_relay').handlers)
+        self.assertNotIn(handler, logging.getLogger('spark_agent_relay').handlers)
 
     def test_an_unusable_log_folder_falls_back_to_stderr(self):
         self.paths.state_dir.rmdir()
@@ -257,7 +257,7 @@ class LoggingTests(TempCase):
         with contextlib.redirect_stderr(io.StringIO()) as err:
             undo = daemon.setup_logging(self.paths)
             try:
-                kinds = [type(h) for h in logging.getLogger('spark_session_relay').handlers]
+                kinds = [type(h) for h in logging.getLogger('spark_agent_relay').handlers]
                 self.assertIn(logging.StreamHandler, kinds)
             finally:
                 undo()
@@ -385,7 +385,7 @@ class StartStopTests(RelaydCase):
         await self.until(lambda: len(claude.sent) == 2, 'two restart notes to the Claude session')
         self.assertEqual(self.parts['codex'].sent, [])
         self.assertIn('Your message #2 to Codex task "Codex task" may or may not have arrived', claude.sent[0][2])
-        self.assertIn('Your message #3 to Codex task "Codex task" was not delivered because Spark Session Relay restarted',
+        self.assertIn('Your message #3 to Codex task "Codex task" was not delivered because Spark Agent Relay restarted',
                       claude.sent[1][2])
         self.assertEqual(relay.service.store.pairs[pair.id].state, 'active')
 
@@ -399,7 +399,7 @@ class StartStopTests(RelaydCase):
         self.assertEqual((pair.state, pair.ended_by), ('ended', 'relay'))
         claude = self.parts['claude']
         await self.until(lambda: claude.sent, 'the end note to the starter')
-        self.assertIn('Spark Session Relay ended the conversation: your first message #1 was not delivered', claude.sent[0][2])
+        self.assertIn('Spark Agent Relay ended the conversation: your first message #1 was not delivered', claude.sent[0][2])
         self.assertEqual(self.parts['codex'].sent, [])
 
     async def test_the_tick_loop_runs_service_upkeep(self):
@@ -426,7 +426,7 @@ class StartStopTests(RelaydCase):
         taken.bind(('127.0.0.1', 0))
         taken.listen(1)
         try:
-            with self.assertLogs('spark_session_relay.daemon', 'ERROR') as logs:
+            with self.assertLogs('spark_agent_relay.daemon', 'ERROR') as logs:
                 relay = await self.start(board_port=taken.getsockname()[1])
             self.assertIn('status board not started', '\n'.join(logs.output))
             self.assertIsNone(relay.board_address)
@@ -440,7 +440,7 @@ class StartStopTests(RelaydCase):
         taken.listen(1)
         port = taken.getsockname()[1]
         try:
-            with self.assertLogs('spark_session_relay.daemon', 'INFO') as logs:
+            with self.assertLogs('spark_agent_relay.daemon', 'INFO') as logs:
                 relay = await self.start(board_port=port, tick_s=0.01)
                 await asyncio.sleep(0.2)                       # about 20 ticks while the port is held
                 self.assertIsNone(relay.board_address)
@@ -519,12 +519,12 @@ class NotificationSwitchTests(RelaydCase):
     async def test_the_off_switch_file_is_read_at_every_notification(self):
         sent = []
         notify = daemon.gated_notifier(self.paths, send=lambda title, body: sent.append(title))
-        notify('Spark Session Relay: new conversation', 'a · b')
+        notify('Spark Agent Relay: new conversation', 'a · b')
         self.flag().write_text('')
-        notify('Spark Session Relay: conversation ended', 'a · b')
+        notify('Spark Agent Relay: conversation ended', 'a · b')
         self.flag().unlink()
-        notify('Spark Session Relay: new conversation', 'c · d')
-        self.assertEqual(sent, ['Spark Session Relay: new conversation', 'Spark Session Relay: new conversation'])
+        notify('Spark Agent Relay: new conversation', 'c · d')
+        self.assertEqual(sent, ['Spark Agent Relay: new conversation', 'Spark Agent Relay: new conversation'])
 
     async def test_the_real_notifier_honours_the_off_switch_without_a_restart(self):
         parts = fake_parts()
@@ -532,12 +532,12 @@ class NotificationSwitchTests(RelaydCase):
         relay = daemon.build(self.paths, overrides=parts)
         with mock.patch.object(daemon.subprocess, 'Popen') as popen:
             self.flag().write_text('')
-            relay.service.notifier('Spark Session Relay: new conversation', 'a · b')
+            relay.service.notifier('Spark Agent Relay: new conversation', 'a · b')
             self.assertEqual(popen.call_count, 0)
             self.flag().unlink()
-            relay.service.notifier('Spark Session Relay: new conversation', 'a · b')
+            relay.service.notifier('Spark Agent Relay: new conversation', 'a · b')
         self.assertEqual(popen.call_count, 1)
-        self.assertEqual(popen.call_args.args[0][:2], ['notify-send', '--app-name=Spark Session Relay'])
+        self.assertEqual(popen.call_args.args[0][:2], ['notify-send', '--app-name=Spark Agent Relay'])
 
 
 # ---- degraded mode --------------------------------------------------------------------------------
@@ -545,7 +545,7 @@ class NotificationSwitchTests(RelaydCase):
 class DegradedTests(RelaydCase):
     async def test_a_corrupt_journal_gives_a_degraded_relay(self):
         pair_id = corrupt_journal(self.paths)
-        with self.assertLogs('spark_session_relay.daemon', 'ERROR'):
+        with self.assertLogs('spark_agent_relay.daemon', 'ERROR'):
             relay = await self.start()
         short = pair_id.replace('-', '')[:4]
         self.assertTrue(relay.service.degraded.startswith(f'journal of pair {short}: line 1 is not a JSON object. '),
@@ -566,14 +566,14 @@ class DegradedTests(RelaydCase):
         snapshot = json.loads(body)
         self.assertEqual((status, snapshot['relay']['degraded']), (200, relay.service.degraded))
         self.assertEqual(set(snapshot), {'relay', 'claude_inbox', 'codex', 'pairs'})
-        self.assertEqual(snapshot['codex'], {'reachable': False, 'warning': 'not checked while Spark Session Relay is degraded'})
+        self.assertEqual(snapshot['codex'], {'reachable': False, 'warning': 'not checked while Spark Agent Relay is degraded'})
         self.assertEqual(snapshot['claude_inbox']['configured'], 'unknown')
         self.assertNotIn(pair_id, body.decode())
 
     async def test_an_unusable_state_folder_gives_a_degraded_relay(self):
         self.paths.state_dir.rmdir()
         make_file(self.paths.state_dir, 'not a folder')
-        with mock.patch.object(daemon, 'STORE_RETRY_S', 0), self.assertLogs('spark_session_relay.daemon', 'ERROR'):
+        with mock.patch.object(daemon, 'STORE_RETRY_S', 0), self.assertLogs('spark_agent_relay.daemon', 'ERROR'):
             relay = await self.start()
         self.assertIn('state folder is not usable', relay.service.degraded)
         self.assertIn(f'EEXIST: File exists ({self.paths.state_dir})', relay.service.degraded)
@@ -584,7 +584,7 @@ class DegradedTests(RelaydCase):
         full = OSError(errno.ENOSPC, 'No space left on device')
         with mock.patch.object(daemon, 'STORE_RETRY_S', 0), \
                 mock.patch.object(daemon, '_write_check', side_effect=[full, None]) as check, \
-                self.assertLogs('spark_session_relay.daemon', 'WARNING') as logs:
+                self.assertLogs('spark_agent_relay.daemon', 'WARNING') as logs:
             relay = await self.start()
         self.assertEqual(check.call_count, 2)
         self.assertIsNone(relay.service.degraded)
@@ -595,30 +595,30 @@ class DegradedTests(RelaydCase):
         full = OSError(errno.ENOSPC, 'No space left on device')
         with mock.patch.object(daemon, 'STORE_RETRY_S', 0), \
                 mock.patch.object(daemon, '_write_check', side_effect=full) as check, \
-                self.assertLogs('spark_session_relay.daemon', 'WARNING') as logs:
+                self.assertLogs('spark_agent_relay.daemon', 'WARNING') as logs:
             relay = await self.start()
         self.assertEqual(check.call_count, daemon.STORE_OPEN_TRIES)
         reason = relay.service.degraded
         self.assertIn(f'writing a test file in {self.paths.journal_dir} failed', reason)
         self.assertIn('ENOSPC: No space left on device', reason)
         self.assertIn('the disk is full', reason)
-        self.assertIn('systemctl --user stop spark-session-relay', reason)
-        self.assertIn('the next spark-session-relay call', reason)
+        self.assertIn('systemctl --user stop spark-agent-relay', reason)
+        self.assertIn('the next spark-agent-relay call', reason)
         self.assertIn('ENOSPC', '\n'.join(logs.output))
         answer = await self.api('send', {'req_id': 'r-1', 'args': {'body': 'hello'}})
         self.assertEqual(answer['exit'], EXIT_UNAVAILABLE)
         self.assertIn('ENOSPC', answer['text'])
-        self.assertIn('systemctl --user stop spark-session-relay', answer['text'])
+        self.assertIn('systemctl --user stop spark-agent-relay', answer['text'])
         self.assertIn('do not restart', answer['text'].splitlines()[-1])
         status, body = await board_get(relay.board_address, '/status.json')
-        self.assertIn('systemctl --user stop spark-session-relay', json.loads(body)['relay']['degraded'])
+        self.assertIn('systemctl --user stop spark-agent-relay', json.loads(body)['relay']['degraded'])
 
     async def test_a_corrupt_journal_is_not_retried(self):
         corrupt_journal(self.paths)
-        with mock.patch.object(daemon, '_write_check') as check, self.assertLogs('spark_session_relay.daemon', 'ERROR'):
+        with mock.patch.object(daemon, '_write_check') as check, self.assertLogs('spark_agent_relay.daemon', 'ERROR'):
             relay = await self.start()
         self.assertEqual(check.call_count, 0)
-        self.assertIn('systemctl --user stop spark-session-relay', relay.service.degraded)
+        self.assertIn('systemctl --user stop spark-agent-relay', relay.service.degraded)
 
 
 # ---- main(): signals ------------------------------------------------------------------------------
@@ -627,7 +627,7 @@ class SignalTests(TempCase):
     def test_sigterm_stops_relayd_cleanly(self):
         relayd_process(self.paths)
         make_file(self.paths.api_socket, 'left over')
-        cli = load_cli_module('spark_session_relay_cli_daemon_test')
+        cli = load_cli_module('spark_agent_relay_cli_daemon_test')
         seen = {}
 
         def poke():
@@ -731,19 +731,19 @@ class DiagnoseTests(TempCase):
             finally:
                 await relay.stop()
                 os.close(lock)
-        with self.assertLogs('spark_session_relay.daemon', 'ERROR'):
+        with self.assertLogs('spark_agent_relay.daemon', 'ERROR'):
             report = asyncio.run(scenario())
         self.assertTrue(report['relay'].startswith('running (degraded: journal of pair '), report['relay'])
         self.assertEqual(report['journals'], 1)
 
 
 class ScriptTests(unittest.TestCase):
-    def test_python_m_spark_session_relay_daemon_runs_main(self):
+    def test_python_m_spark_agent_relay_daemon_runs_main(self):
         # HOME is a temp folder; aiohttp may live in the user's site-packages, so name that folder.
         with tempfile.TemporaryDirectory() as home:
             env = {'PATH': '/usr/bin:/bin', 'HOME': home, 'PYTHONDONTWRITEBYTECODE': '1',
                    'PYTHONPATH': site.getusersitepackages()}
-            done = subprocess.run([sys.executable, '-m', 'spark_session_relay.daemon', '--help'], cwd=ROOT, capture_output=True,
+            done = subprocess.run([sys.executable, '-m', 'spark_agent_relay.daemon', '--help'], cwd=ROOT, capture_output=True,
                                   text=True, timeout=60, env=env)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn('--diagnose', done.stdout)

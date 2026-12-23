@@ -1,4 +1,4 @@
-"""Tests for spark_session_relay.store: journal files, the fold, and the Store (events only, never message text)."""
+"""Tests for spark_agent_relay.store: journal files, the fold, and the Store (events only, never message text)."""
 import dataclasses
 import hashlib
 import json
@@ -9,9 +9,9 @@ import unittest
 import uuid
 from pathlib import Path
 
-from spark_session_relay.config import DUP_WINDOW_S
-from spark_session_relay.model import NOT_DELIVERED_STATES, Endpoint, Message, MsgState, Pair, Side
-from spark_session_relay.store import (Store, StoreCorrupt, append_event, atomic_json_write, fold, message_from_json,
+from spark_agent_relay.config import DUP_WINDOW_S
+from spark_agent_relay.model import NOT_DELIVERED_STATES, Endpoint, Message, MsgState, Pair, Side
+from spark_agent_relay.store import (Store, StoreCorrupt, append_event, atomic_json_write, fold, message_from_json,
                            message_to_json, pair_from_json, pair_to_json, read_events)
 from tests.fakes import test_paths
 
@@ -42,7 +42,7 @@ def make_msg(pair_id='p1', sender=Side.CLAUDE, body='a reasonably long message b
 
 
 def make_notice(pair_id='p1', to=Side.CLAUDE, kind='not_delivered', about=None):
-    msg = make_msg(pair_id, None, body=f'From Spark Session Relay [notice · pair p1]: {kind}', kind='notice', recipient=to)
+    msg = make_msg(pair_id, None, body=f'From Spark Agent Relay [notice · pair p1]: {kind}', kind='notice', recipient=to)
     msg.notice_kind, msg.about_id = kind, about
     return msg
 
@@ -130,7 +130,7 @@ class TestAppendAndRead(TempDirCase):
 
     def test_torn_last_line_is_skipped_and_counted_without_content(self):
         self.path.write_text(json.dumps(self.e1) + '\n{"t": 2.0, "ev": "msg_state", "detail": "SECRET-TEXT')
-        with self.assertLogs('spark_session_relay.store', 'WARNING') as logs:
+        with self.assertLogs('spark_agent_relay.store', 'WARNING') as logs:
             self.assertEqual(read_events(self.path), [self.e1])
         output = '\n'.join(logs.output)
         self.assertIn('1 torn line', output)
@@ -138,7 +138,7 @@ class TestAppendAndRead(TempDirCase):
 
     def test_nul_padding_after_power_loss_is_a_torn_last_line(self):
         self.path.write_bytes(json.dumps(self.e1).encode() + b'\n' + b'\x00' * 64)
-        with self.assertLogs('spark_session_relay.store', 'WARNING'):
+        with self.assertLogs('spark_agent_relay.store', 'WARNING'):
             self.assertEqual(read_events(self.path), [self.e1])
 
     def test_malformed_middle_line_raises_store_corrupt_without_content(self):
@@ -157,7 +157,7 @@ class TestAppendAndRead(TempDirCase):
     def test_append_after_torn_line_moves_it_aside(self):
         fragment = b'{"t": 2.0, "ev": "msg_sta'
         self.path.write_bytes(json.dumps(self.e1).encode() + b'\n' + fragment)
-        with self.assertLogs('spark_session_relay.store', 'WARNING') as logs:
+        with self.assertLogs('spark_agent_relay.store', 'WARNING') as logs:
             append_event(self.path, self.e2)
         self.assertNotIn('msg_sta', '\n'.join(logs.output))
         self.assertEqual(read_events(self.path), [self.e1, self.e2])   # no malformed middle line left
@@ -167,7 +167,7 @@ class TestAppendAndRead(TempDirCase):
 
     def test_append_after_a_file_that_is_only_a_torn_line(self):
         self.path.write_bytes(b'{"t": 1.0, "ev": "pair_cre')
-        with self.assertLogs('spark_session_relay.store', 'WARNING'):
+        with self.assertLogs('spark_agent_relay.store', 'WARNING'):
             append_event(self.path, self.e2)
         self.assertEqual(read_events(self.path), [self.e2])
 
@@ -437,7 +437,7 @@ class TestNoMessageText(StoreCase):
     """The event log holds events only; message text lives in memory and in each app's records."""
 
     MARKERS = ('ZEBRA-ALPHA', 'QUOKKA-BRAVO', 'OKAPI-CHARLIE')
-    TEXTS = ('ZEBRA-ALPHA message text', 'QUOKKA-BRAVO reply\ntext', 'From Spark Session Relay [notice · pair p1]: OKAPI-CHARLIE')
+    TEXTS = ('ZEBRA-ALPHA message text', 'QUOKKA-BRAVO reply\ntext', 'From Spark Agent Relay [notice · pair p1]: OKAPI-CHARLIE')
 
     def test_no_text_reaches_any_file_and_a_reopened_store_has_empty_bodies(self):
         s = self.store
@@ -511,7 +511,7 @@ class TestStoreRestart(StoreCase):
         msg = self.store.accept(make_msg())
         with open(self.store.journal_path('p1'), 'ab') as f:
             f.write(b'{"t": 1001.0, "ev": "msg_state", "id": "')
-        with self.assertLogs('spark_session_relay.store', 'WARNING') as logs:
+        with self.assertLogs('spark_agent_relay.store', 'WARNING') as logs:
             reopened = self.reopen()
             self.assertEqual(reopened.messages[msg.id].state, MsgState.ACCEPTED)
             reopened.set_state(msg.id, MsgState.QUEUED)
@@ -540,7 +540,7 @@ class TestStoreRestart(StoreCase):
     def test_journal_holding_only_a_torn_pair_created_is_ignored(self):
         path = self.paths.journal_dir / 'p9.jsonl'
         path.write_bytes(b'{"t": 1.0, "ev": "pair_created", "pa')
-        with self.assertLogs('spark_session_relay.store', 'WARNING') as logs:
+        with self.assertLogs('spark_agent_relay.store', 'WARNING') as logs:
             reopened = self.reopen()
         self.assertEqual(reopened.pairs, {})
         self.assertTrue(any('no complete pair_created' in line for line in logs.output))

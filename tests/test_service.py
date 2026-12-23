@@ -1,4 +1,4 @@
-"""Tests for spark_session_relay.service: every spark-session-relay operation, native replies, the board snapshot and tick().
+"""Tests for spark_agent_relay.service: every spark-agent-relay operation, native replies, the board snapshot and tick().
 
 The real Store, rules, envelope and Dispatcher run on a FakeClock; the transports and the
 Claude discovery are fakes, so nothing touches a socket or /proc.
@@ -12,13 +12,13 @@ import unittest
 import uuid
 from unittest import mock
 
-from spark_session_relay import envelope
-from spark_session_relay.config import (BODY_MAX_BYTES, DUP_WINDOW_S, EXIT_NOT_ALLOWED, EXIT_NOT_DELIVERED, EXIT_OK, EXIT_RULES,
+from spark_agent_relay import envelope
+from spark_agent_relay.config import (BODY_MAX_BYTES, DUP_WINDOW_S, EXIT_NOT_ALLOWED, EXIT_NOT_DELIVERED, EXIT_OK, EXIT_RULES,
                             EXIT_UNAVAILABLE, EXIT_UNCERTAIN, READINESS_TIMEOUT_S, VERSION)
-from spark_session_relay.dispatch import RESTARTED, Dispatcher
-from spark_session_relay.model import Caller, Delivery, Endpoint, MsgState, Pair, Readiness, Side
-from spark_session_relay.service import CODEX_REFRESH_TICKS, GONE, RelayService, Result
-from spark_session_relay.store import Store
+from spark_agent_relay.dispatch import RESTARTED, Dispatcher
+from spark_agent_relay.model import Caller, Delivery, Endpoint, MsgState, Pair, Readiness, Side
+from spark_agent_relay.service import CODEX_REFRESH_TICKS, GONE, RelayService, Result
+from spark_agent_relay.store import Store
 from tests.fakes import (FakeClaudeDiscovery, FakeClaudeTransport, FakeClock, FakeCodexTransport, claude_session,
                          codex_task, new_message, saved_claude_session, test_paths)
 
@@ -133,7 +133,7 @@ class PairTests(ServiceCase):
         self.assertTrue(folder.is_dir())
         self.assertEqual(stat.S_IMODE(folder.stat().st_mode), 0o700)
         [(title, body)] = self.notes
-        self.assertEqual(title, 'Spark Session Relay: new conversation')
+        self.assertEqual(title, 'Spark Agent Relay: new conversation')
         self.assertEqual(body, 'Claude "Claude login work" ↔ Codex "Fix login bug"')
 
     async def test_two_racing_pair_requests_for_one_target_make_one_pair(self):
@@ -153,7 +153,7 @@ class PairTests(ServiceCase):
         elsewhere = self.paths.home / 'elsewhere'
         elsewhere.mkdir()
         self.paths.shared_tmp_root.symlink_to(elsewhere)
-        with self.assertLogs('spark_session_relay.service', 'WARNING'):
+        with self.assertLogs('spark_agent_relay.service', 'WARNING'):
             result = await self.pair()
         self.assertEqual(result.exit, EXIT_OK)
         self.assertEqual(list(elsewhere.iterdir()), [])
@@ -173,10 +173,10 @@ class PairTests(ServiceCase):
         def boom(title, body):
             raise OSError('notify-send missing')
         self.service.notifier = boom
-        with self.assertLogs('spark_session_relay.service', 'WARNING') as logs:
+        with self.assertLogs('spark_agent_relay.service', 'WARNING') as logs:
             result = await self.pair()
         self.assertEqual(result.exit, EXIT_OK)
-        self.assertEqual(logs.output, ['WARNING:spark_session_relay.service:desktop notification failed: OSError'])
+        self.assertEqual(logs.output, ['WARNING:spark_agent_relay.service:desktop notification failed: OSError'])
 
     async def test_target_may_be_a_unique_prefix_of_eight_characters(self):
         self.codex.task_list.append(codex_task(CODEX_3, title='Other task'))
@@ -197,7 +197,7 @@ class PairTests(ServiceCase):
         self.assertIn('at least its first 8 characters', result.text)
         result = await self.pair(target='0fffffff-0000-0000-0000-000000000000')
         self.assertEqual((result.exit, result.result), (EXIT_NOT_DELIVERED, 'unreachable'))
-        self.assertIn('NEXT: run spark-session-relay find', result.text)
+        self.assertIn('NEXT: run spark-agent-relay find', result.text)
         result = await self.call(self.from_claude, 'pair', target='', body=LONG)
         self.assertEqual((result.exit, result.result), (EXIT_RULES, 'usage'))
 
@@ -305,9 +305,9 @@ class PairTests(ServiceCase):
         [notice] = self.notices(pair)
         self.assertEqual(notice.recipient, CLAUDE)
         self.assertEqual(self.claude.text_of(notice.id),
-                         f'From Spark Session Relay [notice · pair {pair.short_id}]: Spark Session Relay ended the conversation: your first '
+                         f'From Spark Agent Relay [notice · pair {pair.short_id}]: Spark Agent Relay ended the conversation: your first '
                          'message #1 was not delivered (Codex refused the turn: invalid-request).')
-        self.assertEqual([n[0] for n in self.notes], ['Spark Session Relay: new conversation', 'Spark Session Relay: conversation ended'])
+        self.assertEqual([n[0] for n in self.notes], ['Spark Agent Relay: new conversation', 'Spark Agent Relay: conversation ended'])
         self.discovery.sessions.append(claude_session(CLAUDE_2, title='Rival session', pid=4300))
         rival = Caller(CLAUDE, CLAUDE_2, 'Rival session', 1112)
         self.assertEqual((await self.pair(rival)).result, 'delivered')     # the target is free again at once
@@ -321,7 +321,7 @@ class PairTests(ServiceCase):
 
 class NativeQueuePairTests(ServiceCase):
     async def test_queueable_task_can_pair_and_sender_sees_queue_acceptance(self):
-        from spark_session_relay.model import CODEX_QUEUE_ACCEPTED
+        from spark_agent_relay.model import CODEX_QUEUE_ACCEPTED
 
         self.task.held = False
         self.task.queueable = True
@@ -384,7 +384,7 @@ class SendTests(ServiceCase):
         self.assertEqual((await self.send(body='')).result, 'empty')
         result = await self.send(body='x' * (BODY_MAX_BYTES + 1))
         self.assertEqual(result.result, 'too_large')
-        self.assertIn(f'/tmp/spark-session-relay/{self.p.id}/', result.text)
+        self.assertIn(f'/tmp/spark-agent-relay/{self.p.id}/', result.text)
         self.paths.pause_flag.touch()
         self.assertEqual((await self.send()).result, 'paused')
         self.paths.pause_flag.unlink()
@@ -537,9 +537,9 @@ class EndTests(ServiceCase):
         self.idle(CODEX)
         await self.settle()
         self.assertEqual(self.codex.text_of(notice.id),
-                         f'From Spark Session Relay [notice · pair {pair.short_id}]: Claude session "Claude login work" ended the '
+                         f'From Spark Agent Relay [notice · pair {pair.short_id}]: Claude session "Claude login work" ended the '
                          'conversation: «fix agreed».')
-        self.assertEqual(self.notes[-1], ('Spark Session Relay: conversation ended',
+        self.assertEqual(self.notes[-1], ('Spark Agent Relay: conversation ended',
                                           'Claude "Claude login work" ↔ Codex "Fix login bug" · ended by Claude'))
 
     async def test_either_side_may_end_and_ending_twice_is_harmless(self):
@@ -561,7 +561,7 @@ class ReadTests(ServiceCase):
     async def test_whoami(self):
         result = await self.call(self.from_claude, 'whoami')
         self.assertEqual(result.text, 'You are Claude session "Claude login work". You are not in a pair.\n'
-                                      'NEXT: run spark-session-relay find to choose a partner.')
+                                      'NEXT: run spark-agent-relay find to choose a partner.')
         await self.pair()
         pair = self.live_pair()
         self.paths.pause_flag.touch()
@@ -570,7 +570,7 @@ class ReadTests(ServiceCase):
                                                       f'"Claude login work" (pair {pair.short_id}, started by your '
                                                       'partner).')
         self.assertIn(f'{self.paths.shared_tmp_root / pair.id}/', result.text)
-        self.assertIn('Note: The user has paused Spark Session Relay.', result.text)
+        self.assertIn('Note: The user has paused Spark Agent Relay.', result.text)
         self.assertEqual(result.data, {'side': 'codex', 'title': 'Fix login bug', 'pair': pair.short_id,
                                        'pair_state': 'active'})
 
@@ -648,7 +648,7 @@ class AdminTests(ServiceCase):
         pair = self.live_pair()
         listing = await self.call(self.admin, 'admin', action='list')
         self.assertEqual(listing.text.splitlines()[:3], [
-            'Spark Session Relay is running.', 'Pairs (1):',
+            'Spark Agent Relay is running.', 'Pairs (1):',
             f'{pair.short_id} · Claude "Claude login work" ↔ Codex "Fix login bug" · started by Claude · under 1 min ago'])
         result = await self.call(self.admin, 'admin', action='end', pair=pair.short_id)
         self.assertEqual((result.exit, result.result), (EXIT_OK, 'ended'))
@@ -671,7 +671,7 @@ class AdminTests(ServiceCase):
             self.make_pair(claude_id=f'local_{uuid.uuid4()}', codex_id=str(uuid.uuid4()))
         digits = [p.id[0] for p in self.store.pairs.values()]
         shared = max(set(digits), key=digits.count)
-        with mock.patch('spark_session_relay.service.PAIR_PREFIX_MIN', 1):
+        with mock.patch('spark_agent_relay.service.PAIR_PREFIX_MIN', 1):
             self.assertEqual((await self.call(self.admin, 'admin', action='end', pair=shared)).result, 'ambiguous')
 
     async def test_pause_refuses_sends_and_holds_deliveries_until_resume(self):
@@ -732,12 +732,12 @@ class NativeReplyTests(ServiceCase):
         self.assertEqual(len(notes), 2)
         await self.settle()
         self.assertEqual(self.claude.text_of(notes[0].id),
-                         f'From Spark Session Relay [notice · pair {pair.short_id}]: Your message to Codex task "Fix login bug" '
+                         f'From Spark Agent Relay [notice · pair {pair.short_id}]: Your message to Codex task "Fix login bug" '
                          'was not delivered (it was empty). Tell the user, or try once more later.')
         self.assertIn('(the pair has ended)', self.claude.text_of(notes[1].id))
 
     async def test_a_native_reply_from_a_never_paired_session_is_dropped(self):
-        with self.assertLogs('spark_session_relay.service', 'INFO'):
+        with self.assertLogs('spark_agent_relay.service', 'INFO'):
             await self.service.on_native_reply(self.me, 'native-5', REPLY)
         self.assertEqual(self.store.messages, {})
 
@@ -747,9 +747,9 @@ class NativeReplyTests(ServiceCase):
 class HandleTests(ServiceCase):
     async def test_usage_errors_name_the_installed_command(self):
         missing = await self.call(self.from_claude, 'pair', body=LONG)
-        self.assertIn('spark-session-relay find', missing.text)
+        self.assertIn('spark-agent-relay find', missing.text)
         short = await self.call(self.admin, 'admin', action='end', pair='a')
-        self.assertIn('spark-session-relay admin list', short.text)
+        self.assertIn('spark-agent-relay admin list', short.text)
 
     async def test_unknown_op_and_bad_args(self):
         self.assertEqual((await self.call(self.from_claude, 'extend')).result, 'usage')
@@ -777,7 +777,7 @@ class HandleTests(ServiceCase):
         def boom(*args, **kwargs):
             raise RuntimeError('secret body text')
         self.discovery.live_sessions = boom
-        with self.assertLogs('spark_session_relay.service', 'ERROR') as logs:
+        with self.assertLogs('spark_agent_relay.service', 'ERROR') as logs:
             result = await self.call(self.from_codex, 'find')
         self.assertEqual((result.exit, result.result), (EXIT_UNAVAILABLE, 'error'))
         self.assertNotIn('secret body text', result.text + '\n'.join(logs.output))
@@ -878,7 +878,7 @@ class TickTests(ServiceCase):
         def broken(thread_id):
             raise RuntimeError('sqlite exploded')
         self.codex.gone_for_good = broken
-        with self.assertLogs('spark_session_relay.service', 'WARNING') as logs:
+        with self.assertLogs('spark_agent_relay.service', 'WARNING') as logs:
             await self.service.tick()
         self.assertTrue((self.paths.shared_tmp_root / pair.id).is_dir())
         self.assertTrue(self.paths.cache_file.exists())
@@ -905,7 +905,7 @@ class TickTests(ServiceCase):
         self.assertEqual(self.service.readiness_timeout, READINESS_TIMEOUT_S)
         self.service.readiness_timeout = 0.05
         self.codex.tasks_gate = asyncio.Event()                   # never set
-        with self.assertLogs('spark_session_relay.service', 'WARNING') as logs:
+        with self.assertLogs('spark_agent_relay.service', 'WARNING') as logs:
             await asyncio.wait_for(self.service.tick(), 3)
         self.assertIn('TimeoutError', '\n'.join(logs.output))
         self.assertTrue(self.paths.cache_file.exists())

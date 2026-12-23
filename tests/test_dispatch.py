@@ -1,4 +1,4 @@
-"""Tests for spark_session_relay.dispatch: in-memory queues, the fail-open idle wait, outcomes, late receipts,
+"""Tests for spark_agent_relay.dispatch: in-memory queues, the fail-open idle wait, outcomes, late receipts,
 notices, the first-message rule and restart recovery.
 
 Everything runs on a FakeClock (sleep moves virtual time on and yields once) with scripted
@@ -11,13 +11,13 @@ import tempfile
 import unittest
 from unittest import mock
 
-import spark_session_relay.store as store_module
-from spark_session_relay import envelope
-from spark_session_relay.config import CLAUDE_POLL_S, CODEX_POLL_MAX_S, CODEX_POLL_MIN_S, READINESS_TIMEOUT_S
-from spark_session_relay.dispatch import PAIR_ENDED, PAUSED, RESTARTED, RESTARTED_MID_WRITE, SEND_ERROR, Dispatcher
-from spark_session_relay.model import Delivery, MsgState, Readiness, Side
-from spark_session_relay.store import Store, read_events
-from spark_session_relay.transports import journal_target
+import spark_agent_relay.store as store_module
+from spark_agent_relay import envelope
+from spark_agent_relay.config import CLAUDE_POLL_S, CODEX_POLL_MAX_S, CODEX_POLL_MIN_S, READINESS_TIMEOUT_S
+from spark_agent_relay.dispatch import PAIR_ENDED, PAUSED, RESTARTED, RESTARTED_MID_WRITE, SEND_ERROR, Dispatcher
+from spark_agent_relay.model import Delivery, MsgState, Readiness, Side
+from spark_agent_relay.store import Store, read_events
+from spark_agent_relay.transports import journal_target
 from tests.fakes import FakeClock, FakeTransport, new_message, new_pair, test_paths
 
 CLAUDE, CODEX = Side.CLAUDE, Side.CODEX
@@ -208,7 +208,7 @@ class IdleWaitTests(DispatchCase):
 
     async def test_a_readiness_error_delivers_anyway_and_logs_no_details(self):
         self.set_status(CODEX, OSError('ipc broke at /secret/path'))
-        with self.assertLogs('spark_session_relay.dispatch', 'INFO') as logs:
+        with self.assertLogs('spark_agent_relay.dispatch', 'INFO') as logs:
             msg = self.send(CLAUDE)
             await self.until(lambda: msg.state is S.DELIVERED, 'delivered (fail-open)')
         self.assertIn('(OSError)', logs.output[0])
@@ -291,7 +291,7 @@ class PauseTests(DispatchCase):
             raise OSError('cannot stat')
         await self.d.stop()
         self.d = self.new_dispatcher(self.store, paused=broken)
-        with self.assertLogs('spark_session_relay.dispatch', 'WARNING'):
+        with self.assertLogs('spark_agent_relay.dispatch', 'WARNING'):
             msg = self.send(CLAUDE)
             await self.until(lambda: msg.state is S.QUEUED, 'queued')
         self.assertEqual(self.codex.sent, [])
@@ -311,7 +311,7 @@ class OutcomeTests(DispatchCase):
 
     async def test_a_deliver_error_is_uncertain_and_never_written_again(self):
         self.codex.script = [RuntimeError('socket broke mid-write')]
-        with self.assertLogs('spark_session_relay.dispatch', 'ERROR') as logs:
+        with self.assertLogs('spark_agent_relay.dispatch', 'ERROR') as logs:
             msg = self.send(CLAUDE)
             await self.until(lambda: msg.state is S.UNCERTAIN, 'uncertain')
         await self.run_for()
@@ -342,7 +342,7 @@ class OutcomeTests(DispatchCase):
         self.assertEqual((notice.sender, notice.about_id), (None, msg.id))
         await self.until(lambda: notice.state is S.DELIVERED, 'notice delivered')
         self.assertEqual(self.claude.text_of(notice.id),
-                         f'From Spark Session Relay [notice · pair {self.pair.short_id}]: Your message #2 to Codex task '
+                         f'From Spark Agent Relay [notice · pair {self.pair.short_id}]: Your message #2 to Codex task '
                          '"Codex task" was not delivered (Codex refused the turn: invalid-request). Tell the user, '
                          'or try once more later.')
 
@@ -428,7 +428,7 @@ class FirstMessageTests(DispatchCase):
             raise OSError('disk full')
         self.d.on_first_failed = broken
         pair, msg = await self.first_failing_later()
-        with self.assertLogs('spark_session_relay.dispatch', 'ERROR'):
+        with self.assertLogs('spark_agent_relay.dispatch', 'ERROR'):
             self.claude.receipt(msg.id, S.EXPIRED)
         self.assertEqual([m.notice_kind for m in self.store.messages_for(pair.id) if m.kind == 'notice'],
                          ['not_delivered'])
@@ -508,7 +508,7 @@ class NoticeTests(DispatchCase):
         await self.until(lambda: notice.state is S.DELIVERED, 'notice delivered')
         expected = envelope.notice_text(self.pair, 'ended', by='claude', reason='fix agreed')
         self.assertEqual(self.codex.text_of(notice.id), expected)
-        self.assertEqual(expected, f'From Spark Session Relay [notice · pair {self.pair.short_id}]: Claude session "Claude task" '
+        self.assertEqual(expected, f'From Spark Agent Relay [notice · pair {self.pair.short_id}]: Claude session "Claude task" '
                                    'ended the conversation: «fix agreed».')
 
     async def test_notices_are_delivered_on_an_ended_pair(self):
@@ -516,7 +516,7 @@ class NoticeTests(DispatchCase):
         notice = self.d.notice(self.pair.id, CLAUDE, 'ended')
         await self.until(lambda: notice.state is S.DELIVERED, 'notice delivered')
         self.assertEqual(self.claude.text_of(notice.id),
-                         f'From Spark Session Relay [notice · pair {self.pair.short_id}]: The user ended the conversation.')
+                         f'From Spark Agent Relay [notice · pair {self.pair.short_id}]: The user ended the conversation.')
 
     async def test_an_unknown_notice_kind_is_refused_before_anything_is_journaled(self):
         with self.assertRaises(ValueError):
@@ -534,7 +534,7 @@ class NoticeTests(DispatchCase):
         notice = self.d.notice(self.pair.id, CODEX, 'ended', by='claude', reason='secret reason words')
         await self.until(lambda: notice.state is S.DELIVERED, 'notice delivered')
         raw = b''.join(p.read_bytes() for p in self.paths.journal_dir.iterdir())
-        for text in (secret, 'quoted words', 'secret reason words', 'From Spark Session Relay', 'not delivered'):
+        for text in (secret, 'quoted words', 'secret reason words', 'From Spark Agent Relay', 'not delivered'):
             self.assertNotIn(text.encode(), raw)
 
 
@@ -612,8 +612,8 @@ class RecoveryTests(DispatchCase):
         self.assertEqual([n.about_id for n in notices], [accepted.id, queued.id])
         await self.until(lambda: all(n.state is S.DELIVERED for n in notices), 'notices delivered')
         self.assertEqual(self.claude.text_of(notices[0].id),
-                         f'From Spark Session Relay [notice · pair {self.pair.short_id}]: Your message #2 to Codex task '
-                         '"Codex task" was not delivered because Spark Session Relay restarted. Send it again if still needed.')
+                         f'From Spark Agent Relay [notice · pair {self.pair.short_id}]: Your message #2 to Codex task '
+                         '"Codex task" was not delivered because Spark Agent Relay restarted. Send it again if still needed.')
         self.set_status(CODEX, IDLE)
         await self.run_for()
         self.assertEqual(self.agent_sends(self.codex, store), [first.id])
@@ -631,8 +631,8 @@ class RecoveryTests(DispatchCase):
         self.claude.deliver_gate.set()
         await self.until(lambda: notice.state is S.DELIVERED, 'notice delivered')
         self.assertEqual(self.codex.text_of(notice.id),
-                         f'From Spark Session Relay [notice · pair {self.pair.short_id}]: Your message #2 to Claude session '
-                         '"Claude task" may or may not have arrived (Spark Session Relay restarted while sending). Ask your '
+                         f'From Spark Agent Relay [notice · pair {self.pair.short_id}]: Your message #2 to Claude session '
+                         '"Claude task" may or may not have arrived (Spark Agent Relay restarted while sending). Ask your '
                          'partner before resending.')
 
     async def test_a_lost_first_message_ends_the_pair_through_on_first_failed(self):
@@ -766,7 +766,7 @@ class WorkerSurvivalTests(DispatchCase):
         self.set_status(CODEX, BUSY)
         msg = self.send(CLAUDE)
         await self.until(lambda: msg.state is S.QUEUED, 'queued')
-        with self.assertLogs('spark_session_relay.dispatch', 'ERROR'):
+        with self.assertLogs('spark_agent_relay.dispatch', 'ERROR'):
             self.disk.on = True                               # the disk fills up
             self.set_status(CODEX, IDLE)
             await self.until(lambda: self.disk.failures >= 2, 'the write attempt failing, then retried')
@@ -784,7 +784,7 @@ class WorkerSurvivalTests(DispatchCase):
             self.disk.on = True                               # the disk fills during the write
             return result
         self.codex.deliver = deliver
-        with self.assertLogs('spark_session_relay.dispatch', 'ERROR'):
+        with self.assertLogs('spark_agent_relay.dispatch', 'ERROR'):
             msg = self.send(CLAUDE)
             await self.until(lambda: self.disk.failures >= 2, 'the outcome write failing, then retried')
         self.assertIs(msg.state, S.DISPATCHING)
@@ -799,7 +799,7 @@ class WorkerSurvivalTests(DispatchCase):
         self.set_status(CODEX, BUSY)
         first, second = self.send(CLAUDE), self.send(CLAUDE)
         await self.until(lambda: second.state is S.QUEUED, 'both queued')
-        with self.assertLogs('spark_session_relay.dispatch', 'ERROR'):
+        with self.assertLogs('spark_agent_relay.dispatch', 'ERROR'):
             self.disk.on = True
             self.codex.turn_on_delivery = False
             self.set_status(CODEX, IDLE)
@@ -811,7 +811,7 @@ class WorkerSurvivalTests(DispatchCase):
     async def test_a_broken_outcome_is_uncertain_and_the_queue_moves_on(self):
         self.codex.turn_on_delivery = False
         self.codex.script = [None]                            # a transport bug: not a Delivery
-        with self.assertLogs('spark_session_relay.dispatch', 'ERROR'):
+        with self.assertLogs('spark_agent_relay.dispatch', 'ERROR'):
             first, second = self.send(CLAUDE), self.send(CLAUDE)
             await self.until(lambda: first.state is S.UNCERTAIN and second.state is S.DELIVERED, 'both settled')
         self.assertEqual(self.agent_sends(self.codex), [first.id, second.id])   # first never sent again

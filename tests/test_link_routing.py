@@ -2,7 +2,7 @@
 import asyncio
 import uuid
 
-from spark_session_relay.model import Caller, Delivery, Endpoint, MsgState as S, Pair, Readiness
+from spark_agent_relay.model import Caller, Delivery, Endpoint, MsgState as S, Pair, Readiness
 from tests.fakes import new_message
 from tests.test_antigravity import AG, TARGET, App
 from tests.test_service import CLAUDE, CODEX, ServiceCase

@@ -17,16 +17,16 @@ import unittest
 import uuid
 from pathlib import Path
 
-from spark_session_relay.claude.transport import (HELD_TEXT, NOT_JOURNALED, RECEIPT_KEEP_S, RECEIPT_POLL_S, REGISTRY,
+from spark_agent_relay.claude.transport import (HELD_TEXT, NOT_JOURNALED, RECEIPT_KEEP_S, RECEIPT_POLL_S, REGISTRY,
                                      WRITE_LOST, ClaudeTransport)
-from spark_session_relay.config import CLAUDE_SEND_GAP_S, RECEIPT_WAIT_S, REPLY_SOCKET_LINE_MAX, REPLY_SOCKET_MAX_CONN
-from spark_session_relay.model import ClaudeSession, Message, MsgState, Readiness, Side
-from spark_session_relay.transports import target_hook
+from spark_agent_relay.config import CLAUDE_SEND_GAP_S, RECEIPT_WAIT_S, REPLY_SOCKET_LINE_MAX, REPLY_SOCKET_MAX_CONN
+from spark_agent_relay.model import ClaudeSession, Message, MsgState, Readiness, Side
+from spark_agent_relay.transports import target_hook
 from tests.fakes import add_claude_session, remove_proc, test_paths, write_proc
 
 
 class StubProc:
-    """Just enough of spark_session_relay.procfs.Proc over the fake /proc tree."""
+    """Just enough of spark_agent_relay.procfs.Proc over the fake /proc tree."""
 
     def __init__(self, root):
         self.root = Path(root)
@@ -133,7 +133,7 @@ def new_msg(body='hello'):
 
 
 def titled(msg):
-    return f'From Spark Session Relay [Codex task "Fix é │ login" · pair 7f3a · 14:32]:\n{msg.body}\nline two'
+    return f'From Spark Agent Relay [Codex task "Fix é │ login" · pair 7f3a · 14:32]:\n{msg.body}\nline two'
 
 
 class Base(unittest.IsolatedAsyncioTestCase):
@@ -511,7 +511,7 @@ class LateReceiptTests(Base):
         def broken(msg_id, state):
             raise RuntimeError('dispatcher bug')
         self.t.on_receipt = broken
-        with self.assertLogs('spark_session_relay.claude.transport', 'WARNING'):
+        with self.assertLogs('spark_agent_relay.claude.transport', 'WARNING'):
             await self.receipt(s, msg, 'dropped')
         self.t.on_receipt = None                                     # no callback: dropped quietly
         other = await self.delivered(s)
@@ -554,7 +554,7 @@ class TargetJournalTests(Base):
         def disk_full(info):
             raise OSError(errno.ENOSPC, 'No space left on device')
         msg = new_msg()
-        with self.assertLogs('spark_session_relay.claude.transport', 'ERROR'):
+        with self.assertLogs('spark_agent_relay.claude.transport', 'ERROR'):
             with target_hook(disk_full):
                 d = await self.t.deliver(s['host_id'], msg, titled(msg))
         self.assertEqual((d.state, d.requeue, d.detail), (MsgState.FAILED, True, NOT_JOURNALED))

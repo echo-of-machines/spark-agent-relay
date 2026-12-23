@@ -1,4 +1,4 @@
-"""Disposable real Claude engines for the opt-in integration test (SPARK_SESSION_RELAY_ENGINE_TESTS=1).
+"""Disposable real Claude engines for the opt-in integration test (SPARK_AGENT_RELAY_ENGINE_TESTS=1).
 
 A disposable engine is the bundled Claude Desktop engine run headless (-p, stream-json) in an
 empty temporary folder as a child of the test process. It registers in ~/.claude/sessions and
@@ -24,12 +24,12 @@ import time
 import uuid
 from pathlib import Path
 
-from spark_session_relay.claude.discovery import STATUSES, ClaudeDiscovery
-from spark_session_relay.config import Paths
-from spark_session_relay.identity import IdentityResolver
-from spark_session_relay.model import Caller, ClaudeSession
+from spark_agent_relay.claude.discovery import STATUSES, ClaudeDiscovery
+from spark_agent_relay.config import Paths
+from spark_agent_relay.identity import IdentityResolver
+from spark_agent_relay.model import Caller, ClaudeSession
 
-ENABLED = os.environ.get('SPARK_SESSION_RELAY_ENGINE_TESTS') == '1'
+ENABLED = os.environ.get('SPARK_AGENT_RELAY_ENGINE_TESTS') == '1'
 ACCEPT = '{"crossSessionInbound":"accept"}'
 REGISTRY_FIELDS = ('pid', 'sessionId', 'entrypoint', 'messagingSocketPath', 'status', 'procStart', 'cwd')
 SCRUB_PREFIXES = ('CLAUDE', 'CODEX', 'ELECTRON', 'MCP_')      # as the spikes did, plus every CODEX_*
@@ -68,12 +68,12 @@ def engine_env(extra: dict | None = None, path_first: Path | None = None) -> dic
 
 
 def write_cli_wrapper(bin_dir: Path, cli: Path, runtime_dir: Path) -> Path:
-    """`spark-session-relay` for the engines' Bash tool: the real CLI, aimed at this test's relay. The CODEX_SANDBOX_*
+    """`spark-agent-relay` for the engines' Bash tool: the real CLI, aimed at this test's relay. The CODEX_SANDBOX_*
     variable stops the CLI from ever auto-starting a real relay once the test relay is gone."""
     bin_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-    wrapper = bin_dir / 'spark-session-relay'
+    wrapper = bin_dir / 'spark-agent-relay'
     wrapper.write_text('#!/bin/sh\n'
-                       f"XDG_RUNTIME_DIR='{runtime_dir}' CODEX_SANDBOX_SPARK_SESSION_RELAY_ENGINE_TEST=1 "
+                       f"XDG_RUNTIME_DIR='{runtime_dir}' CODEX_SANDBOX_SPARK_AGENT_RELAY_ENGINE_TEST=1 "
                        f"exec /usr/bin/python3 '{cli}' \"$@\"\n")
     wrapper.chmod(0o700)
     return wrapper
@@ -96,7 +96,7 @@ def _blocks(row: dict) -> list[dict]:
 class EnginePaths(Paths):
     """The real ~/.claude and cc-socks folder (the engines live there); everything the relay owns is the test's."""
     relay_dir: Path = Path('/nonexistent')
-    reply_name: str = 'spark-session-relay.sock'
+    reply_name: str = 'spark-agent-relay.sock'
 
     @property
     def relay_runtime(self):
@@ -110,7 +110,7 @@ class EnginePaths(Paths):
     def for_engines(cls, root: Path) -> 'EnginePaths':
         runtime = Path(os.environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}')
         return cls(home=Path.home(), runtime_dir=runtime, state_dir=root / 'state', shared_tmp_root=root / 'shared',
-                   relay_dir=root / 'run' / 'spark-session-relay', reply_name=f'spark-session-relay-test-{uuid.uuid4().hex[:12]}.sock')
+                   relay_dir=root / 'run' / 'spark-agent-relay', reply_name=f'spark-agent-relay-test-{uuid.uuid4().hex[:12]}.sock')
 
 
 class DisposableEngine:

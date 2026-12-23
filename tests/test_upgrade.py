@@ -6,9 +6,9 @@ import sqlite3
 from unittest.mock import patch
 import uuid
 
-from spark_session_relay.codex.transport import matches
-from spark_session_relay.model import CODEX_QUEUE_ACCEPTED, Caller, Delivery, MsgState, Readiness
-from spark_session_relay.monitor import Monitor, observe
+from spark_agent_relay.codex.transport import matches
+from spark_agent_relay.model import CODEX_QUEUE_ACCEPTED, Caller, Delivery, MsgState, Readiness
+from spark_agent_relay.monitor import Monitor, observe
 from tests.test_service import (CLAUDE, CLAUDE_ID, CLAUDE_2, CODEX, CODEX_ID, CODEX_2, CODEX_3,
                                 ServiceCase, claude_session, codex_task)
 
@@ -100,7 +100,7 @@ class Binding(ServiceCase):
         caller = Caller(CODEX, CODEX_2, 'other', 234)
         self.idle(CLAUDE)
         ids = [uuid.UUID(previous.id)] + [uuid.uuid4() for _ in range(12)]
-        with patch('spark_session_relay.service.uuid.uuid4', side_effect=ids):
+        with patch('spark_agent_relay.service.uuid.uuid4', side_effect=ids):
             await self.pair(caller, CLAUDE_ID, req_id='next')
         current = self.live_pair()
         self.assertNotEqual(current.short_id, previous.short_id)

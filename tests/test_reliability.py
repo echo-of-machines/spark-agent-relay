@@ -10,15 +10,15 @@ import sqlite3
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from spark_session_relay.antigravity.install import install
-from spark_session_relay.antigravity.transport import AntigravityTransport
-from spark_session_relay.dispatch import Dispatcher
-from spark_session_relay.identity import IdentityError, IdentityResolver
-from spark_session_relay.model import Delivery, MsgState as S, Readiness
-from spark_session_relay.procfs import Proc
-from spark_session_relay.service import RelayService
-from spark_session_relay.store import Store, read_events
-from spark_session_relay.transports import target_hook
+from spark_agent_relay.antigravity.install import install
+from spark_agent_relay.antigravity.transport import AntigravityTransport
+from spark_agent_relay.dispatch import Dispatcher
+from spark_agent_relay.identity import IdentityError, IdentityResolver
+from spark_agent_relay.model import Delivery, MsgState as S, Readiness
+from spark_agent_relay.procfs import Proc
+from spark_agent_relay.service import RelayService
+from spark_agent_relay.store import Store, read_events
+from spark_agent_relay.transports import target_hook
 from tests import test_antigravity as base
 from tests.fakes import new_message, write_proc
 from tests.test_identity import StubClaude
@@ -59,7 +59,7 @@ class Recovery(ServiceCase):
         result = await self.pair(target=base.TARGET)
         self.assertEqual(result.exit, 4)
         ref = result.data['ref']
-        self.assertIn('spark-session-relay receive --ref ' + ref, result.text)
+        self.assertIn('spark-agent-relay receive --ref ' + ref, result.text)
         self.assertNotIn('ask your partner', result.text)
         await self.read(ref)
         self.ag.status[base.TARGET] = Readiness.BUSY
@@ -68,7 +68,7 @@ class Recovery(ServiceCase):
         self.ag.status.clear()
         await self.settle(30)
         [notice] = self.notices(self.live_pair())
-        self.assertIn('spark-session-relay receive --ref ' + ref.split('#')[0] + '#2', notice.body)
+        self.assertIn('spark-agent-relay receive --ref ' + ref.split('#')[0] + '#2', notice.body)
 
     async def test_replay_after_answer_warns_against_duplicate(self):
         ref = await self.begin()
@@ -562,5 +562,5 @@ class Compatibility(ServiceCase):
         first = cfg.read_bytes()
         install(self.paths.home)
         self.assertEqual(first, cfg.read_bytes())
-        self.assertTrue(json.loads(first)['sidecars']['spark-session-relay']['enabled'])
+        self.assertTrue(json.loads(first)['sidecars']['spark-agent-relay']['enabled'])
         self.assertEqual(json.loads(first)['plugins'], {'existing':1})

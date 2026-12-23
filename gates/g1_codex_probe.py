@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gate G1: live checks of the Codex Desktop IPC calls Spark Session Relay v3 relies on.
+"""Gate G1: live checks of the Codex Desktop IPC calls Spark Agent Relay v3 relies on.
 
 Run from the repository root, one subcommand at a time, in the order of gates/README.md:
   versions     read-only: installed ChatGPT version; owner discovery sent with a wrong method version
@@ -27,15 +27,15 @@ if str(REPO) not in sys.path:
 
 from gates.common import (EXIT_FAILED, EXIT_INTERRUPTED, EXIT_OK, EXIT_REFUSED, RESULTS_DIR,  # noqa: E402
                           GateFailed, GateRefused, is_scratch, iso_now, write_record)
-from spark_session_relay.codex.ipc import (SNAPSHOT_VERSION, VERSIONS, CodexIPCClient, IPCError,  # noqa: E402
+from spark_agent_relay.codex.ipc import (SNAPSHOT_VERSION, VERSIONS, CodexIPCClient, IPCError,  # noqa: E402
                                IPCErrorReply, IPCNotSent, is_busy_error)
-from spark_session_relay.codex.transport import CodexTransport  # noqa: E402
-from spark_session_relay.config import CODEX_REQUEST_TIMEOUT_S, CODEX_START_TURN_TIMEOUT_S, VERSION, Paths  # noqa: E402
+from spark_agent_relay.codex.transport import CodexTransport  # noqa: E402
+from spark_agent_relay.config import CODEX_REQUEST_TIMEOUT_S, CODEX_START_TURN_TIMEOUT_S, VERSION, Paths  # noqa: E402
 
-GATE_TEXT = 'Spark Session Relay gate G1: reply with the single word OK.'
-BUSY_SETUP_TEXT = ('Spark Session Relay gate G1 (busy setup): run the shell command `sleep 45` and wait for it '
+GATE_TEXT = 'Spark Agent Relay gate G1: reply with the single word OK.'
+BUSY_SETUP_TEXT = ('Spark Agent Relay gate G1 (busy setup): run the shell command `sleep 45` and wait for it '
                    'to finish, then reply with the single word DONE.')
-BUSY_PROBE_TEXT = 'Spark Session Relay gate G1 (busy probe): reply with the single word OK2.'
+BUSY_PROBE_TEXT = 'Spark Agent Relay gate G1 (busy probe): reply with the single word OK2.'
 WRONG_VERSION = 99
 OWNER_METHOD = 'thread-owner-discovery'
 TURN_METHOD = 'thread-follower-start-turn'
@@ -344,13 +344,13 @@ async def cmd_versions(client, paths, args, record):
                              'not by the error text.')
     elif wrong['result'] == 'error-reply':
         record['verdict'] = (f'A wrong version gives its own error {wrong["error_text"]!r}: classify it as '
-                             '"protocol mismatch" in spark_session_relay/codex (Task 12 Step 6).')
+                             '"protocol mismatch" in spark_agent_relay/codex (Task 12 Step 6).')
     elif wrong['result'] == 'accepted':
         record['verdict'] = 'UNEXPECTED: the Desktop accepted a wrong method version.'
     else:
         record['verdict'] = f'No reply to the wrong-version request: {wrong.get("error")}'
     record['summary'] = [
-        f'Installed ChatGPT: {record["installed"]["version"]}  (Spark Session Relay expects method versions {VERSIONS})',
+        f'Installed ChatGPT: {record["installed"]["version"]}  (Spark Agent Relay expects method versions {VERSIONS})',
         f'Task {thread_id}: correct version -> {"held" if held else "not held"}',
         f'Wrong version {WRONG_VERSION} -> {wrong["result"]}; exact error text: {wrong["error_text"]!r}']
 
@@ -467,7 +467,7 @@ def busy_verdict(result) -> str:
         return f'PASS: the busy error {error!r} is classified as busy, so the relay re-queues the message.'
     if outcome == 'error-reply':
         return (f'ACTION: the busy error {error!r} does NOT match BUSY_ERROR_HINTS; pin it in '
-                'spark_session_relay/codex/ipc.py and the fake (Task 12 Step 6).')
+                'spark_agent_relay/codex/ipc.py and the fake (Task 12 Step 6).')
     if outcome == 'success':
         return ('ACCEPTED WHILE BUSY: Codex took a second turn while one was running (see the rollout: '
                 'queued or steered). The relay\'s idle check before every write is what protects the user\'s turns.')
@@ -656,7 +656,7 @@ async def amain(argv=None, *, paths=None, out=print) -> int:
     args = build_parser().parse_args(argv)
     args.out = out
     paths = paths or Paths.default()
-    record = {'gate': 'G1', 'subcommand': args.cmd, 'spark-session-relay_version': VERSION, 'started_at': iso_now()}
+    record = {'gate': 'G1', 'subcommand': args.cmd, 'spark-agent-relay_version': VERSION, 'started_at': iso_now()}
     client = GateClient(paths.codex_ipc_socket)
     client.request_timeout = args.request_timeout
     code = EXIT_OK

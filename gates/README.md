@@ -14,7 +14,7 @@ Run commands from a terminal in the project root.
 
 1. Open the ChatGPT app and go to Codex. Start a **new task** in a harmless folder, e.g. make one with `mkdir -p ~/relay-scratch`.
 2. Set its permissions to **Full access** (the permissions menu next to the message box).
-3. Send it a first message such as: `relay scratch: a test task for Spark Session Relay. Just reply OK.`
+3. Send it a first message such as: `relay scratch: a test task for Spark Agent Relay. Just reply OK.`
 4. Rename the task to exactly **relay scratch** (right-click the task in the sidebar → Rename).
 
 ## G1: Codex (run in this order)
@@ -23,7 +23,7 @@ Run commands from a terminal in the project root.
 |---|---|---|---|
 | 1 | `python3 gates/g1_codex_probe.py versions` | Read-only. Shows the installed ChatGPT version, and the exact error Codex gives when a request uses the wrong protocol version. | seconds |
 | 2 | `python3 gates/g1_codex_probe.py probe` | Read-only. Shows the task's id, title, idle/busy state and its log file (the "rollout" file). Copy the id: if the task is ever not on screen, add `--thread <id>` to the next commands. | seconds |
-| 3 | `python3 gates/g1_codex_probe.py start-turn --i-opened-a-scratch-task` | Sends **one** tiny message: "Spark Session Relay gate G1: reply with the single word OK. (gate run …)". **Watch the Codex window:** it should appear as a new turn, and Codex should answer OK with the task's own model and settings. Write down what you see. | up to 3 min |
+| 3 | `python3 gates/g1_codex_probe.py start-turn --i-opened-a-scratch-task` | Sends **one** tiny message: "Spark Agent Relay gate G1: reply with the single word OK. (gate run …)". **Watch the Codex window:** it should appear as a new turn, and Codex should answer OK with the task's own model and settings. Write down what you see. | up to 3 min |
 | 4 | `python3 gates/g1_codex_probe.py busy-turn --i-opened-a-scratch-task --make-busy` | Starts a turn that runs `sleep 45`. While that turn runs, it tries to start a second turn, and records how Codex refuses. Wait until the 45-second turn has finished before step 5. | about 1 min |
 | 5 | `python3 gates/g1_codex_probe.py follow --minutes 10` | Keeps a *follower* (a live subscription to the task's updates) open for 10 minutes and prints one line per minute. **During those minutes:** at about minute 1, type `say hi` into the scratch task. At about minute 3, click a **different** task in Codex, so the scratch task is off screen until the end. | 10 min |
 

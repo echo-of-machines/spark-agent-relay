@@ -1,4 +1,4 @@
-"""Shared hermetic test builders for Spark Session Relay v3 (fake /proc, Claude, Codex trees).
+"""Shared hermetic test builders for Spark Agent Relay v3 (fake /proc, Claude, Codex trees).
 
 Everything is created under a Paths.for_test(tmp) tree. Later tasks may APPEND
 helpers; never change the signatures below.
@@ -11,7 +11,7 @@ import sqlite3
 import uuid
 from pathlib import Path
 
-from spark_session_relay.config import Paths
+from spark_agent_relay.config import Paths
 
 
 def test_paths(tmp):
@@ -173,7 +173,7 @@ def add_codex_process_tree(paths, *, chatgpt_pid=4500, app_server_pid=4600, shel
         env['CODEX_THREAD_ID'] = thread_id
     env.update(extra_env or {})
     write_proc(paths, shell_pid, ppid=app_server_pid, start='40', exe='/usr/bin/bash',
-               cmdline=['/bin/bash', '-lc', 'spark-session-relay send'], environ=env)
+               cmdline=['/bin/bash', '-lc', 'spark-agent-relay send'], environ=env)
     return shell_pid
 
 
@@ -464,8 +464,8 @@ class FakeCodexDesktop:
 import asyncio
 import hashlib
 
-from spark_session_relay.model import Delivery, Endpoint, Message, MsgState, Pair, Readiness, Side
-from spark_session_relay.transports import journal_target
+from spark_agent_relay.model import Delivery, Endpoint, Message, MsgState, Pair, Readiness, Side
+from spark_agent_relay.transports import journal_target
 
 
 class FakeClock:
@@ -499,7 +499,7 @@ def new_message(pair, sender, body='A reasonably long message body for the partn
 
 
 class FakeTransport:
-    """A scripted spark_session_relay.transports.Transport: no IO and no real waiting.
+    """A scripted spark_agent_relay.transports.Transport: no IO and no real waiting.
 
     status[endpoint]   Readiness returned by readiness() (default IDLE); an Exception instance is raised.
     readiness_gate     an unset asyncio.Event makes readiness() wait for it.
@@ -571,8 +571,8 @@ class FakeTransport:
 
 
 # ---- service test doubles (appended by Task 14) ------------------------------
-from spark_session_relay.codex.transport import matches as codex_matches
-from spark_session_relay.model import ClaudeSession, CodexTask, SavedClaudeSession
+from spark_agent_relay.codex.transport import matches as codex_matches
+from spark_agent_relay.model import ClaudeSession, CodexTask, SavedClaudeSession
 
 ACCEPT_POLICY = {'value': 'accept', 'source': 'user', 'reason': 'user settings set crossSessionInbound to accept'}
 
@@ -685,8 +685,8 @@ import importlib.machinery
 import importlib.util
 import sys
 
-from spark_session_relay.identity import IdentityError
-from spark_session_relay.model import Caller
+from spark_agent_relay.identity import IdentityError
+from spark_agent_relay.model import Caller
 
 
 def proc_self_status(paths, *, seccomp=0, no_new_privs=0):
@@ -701,7 +701,7 @@ def relayd_process(paths, pid=7000, *, parent_pid=6900, parent_exe='/usr/lib/sys
     """relayd's own process in fake /proc: python3 under `parent_exe` (default: the user's systemd)."""
     write_proc(paths, parent_pid, ppid=1, start='5', exe=parent_exe, cmdline=[str(parent_exe), '--user'])
     write_proc(paths, pid, ppid=parent_pid, start='9000', exe='/usr/bin/python3.14',
-               cmdline=['/usr/bin/python3', '-m', 'spark_session_relay.daemon'], comm='python3')
+               cmdline=['/usr/bin/python3', '-m', 'spark_agent_relay.daemon'], comm='python3')
     proc_self_status(paths, seccomp=seccomp, no_new_privs=no_new_privs)
     return pid
 
@@ -740,9 +740,9 @@ async def api_request(path, method, url, payload=None, *, raw=None):
                 return response.status, body.decode('utf-8', 'replace')
 
 
-def load_cli_module(name='spark_session_relay_cli_e2e'):
-    """The suffix-less spark-session-relay script as a module (no stray .pyc in the repo root)."""
-    path = Path(__file__).resolve().parent.parent / 'spark-session-relay'
+def load_cli_module(name='spark_agent_relay_cli_e2e'):
+    """The suffix-less spark-agent-relay script as a module (no stray .pyc in the repo root)."""
+    path = Path(__file__).resolve().parent.parent / 'spark-agent-relay'
     loader = importlib.machinery.SourceFileLoader(name, str(path))
     module = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
     saved, sys.dont_write_bytecode = sys.dont_write_bytecode, True

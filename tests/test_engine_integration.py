@@ -1,8 +1,8 @@
 """Opt-in: the real bundled Claude engine against the real relay.
 
-RealEngineTests is skipped unless SPARK_SESSION_RELAY_ENGINE_TESTS=1. Each test starts one disposable engine
+RealEngineTests is skipped unless SPARK_AGENT_RELAY_ENGINE_TESTS=1. Each test starts one disposable engine
 (tests/engine_harness.py) and runs relayd in this process with its real event log, dispatcher, service,
-ClaudeTransport, API and board, the real spark-session-relay, and a fake Codex transport (Codex has no
+ClaudeTransport, API and board, the real spark-agent-relay, and a fake Codex transport (Codex has no
 disposable path). It then checks the event log on disk and the engine's own transcript (the relay never
 reads transcripts; the test does, as evidence of what the engine did). Prompts are tiny and the relay is
 paused as soon as a test has its evidence: a few short haiku turns and about a minute in all. Run it
@@ -28,12 +28,12 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from spark_session_relay import daemon
-from spark_session_relay.claude.transport import ClaudeTransport
-from spark_session_relay.config import EXIT_NOT_ALLOWED, EXIT_NOT_DELIVERED, EXIT_OK, RECEIPT_WAIT_S
-from spark_session_relay.model import Caller, MsgState, Readiness, Side
-from spark_session_relay.procfs import Proc
-from spark_session_relay.store import read_events
+from spark_agent_relay import daemon
+from spark_agent_relay.claude.transport import ClaudeTransport
+from spark_agent_relay.config import EXIT_NOT_ALLOWED, EXIT_NOT_DELIVERED, EXIT_OK, RECEIPT_WAIT_S
+from spark_agent_relay.model import Caller, MsgState, Readiness, Side
+from spark_agent_relay.procfs import Proc
+from spark_agent_relay.store import read_events
 from tests import engine_harness as eh
 from tests.fakes import (FakeCodexTransport, add_claude_session, codex_task, load_cli_module, make_file,
                          test_paths, write_proc)
@@ -41,15 +41,15 @@ from tests.fakes import (FakeCodexTransport, add_claude_session, codex_task, loa
 CODEX_ID = '019a3b2c-4d5e-7f60-8a9b-0c1d2e3f4a5b'
 CODEX_TITLE = 'Engine test Codex task'
 AS_CODEX = Caller(Side.CODEX, CODEX_ID, CODEX_TITLE, 0)
-CLI = Path(__file__).resolve().parent.parent / 'spark-session-relay'
+CLI = Path(__file__).resolve().parent.parent / 'spark-agent-relay'
 TURN_S = 120                     # one haiku turn, generously
 STALE_ACCEPT = {'value': 'accept', 'source': 'user', 'reason': 'predicted from a setting the engine never loaded'}
 ENGINE_SAYS = 'Another Claude session sent a message:\n'     # the engine's own line above a peer message
 
 
 def title_line(kind: str, sender: str, pair, when: float) -> str:
-    """The title line, written out here rather than taken from spark_session_relay.envelope."""
-    return f'From Spark Session Relay [{kind} "{sender}" · pair {pair.short_id} · {time.strftime("%H:%M", time.localtime(when))}]:'
+    """The title line, written out here rather than taken from spark_agent_relay.envelope."""
+    return f'From Spark Agent Relay [{kind} "{sender}" · pair {pair.short_id} · {time.strftime("%H:%M", time.localtime(when))}]:'
 
 
 class _LogLines(logging.Handler):
@@ -64,19 +64,19 @@ class _LogLines(logging.Handler):
         self.lines.append(self.format(record))
 
 
-@unittest.skipUnless(eh.ENABLED, 'set SPARK_SESSION_RELAY_ENGINE_TESTS=1 to run real disposable Claude engines')
+@unittest.skipUnless(eh.ENABLED, 'set SPARK_AGENT_RELAY_ENGINE_TESTS=1 to run real disposable Claude engines')
 class RealEngineTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.exe = eh.bundled_engine()
         if self.exe is None:
-            self.fail('SPARK_SESSION_RELAY_ENGINE_TESTS=1 but no bundled engine under ~/.config/Claude/claude-code')
+            self.fail('SPARK_AGENT_RELAY_ENGINE_TESTS=1 but no bundled engine under ~/.config/Claude/claude-code')
         self.root = Path(tempfile.mkdtemp(prefix='rhq-eng-', dir=eh.short_tmp()))
         self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
         self.paths = eh.EnginePaths.for_engines(self.root)
         self.lock = daemon.take_lock(self.paths)
         self.addCleanup(os.close, self.lock)
         self.log = _LogLines()
-        logger = logging.getLogger('spark_session_relay')
+        logger = logging.getLogger('spark_agent_relay')
         self.addCleanup(logger.setLevel, logger.level)
         self.addCleanup(logger.removeHandler, self.log)
         logger.addHandler(self.log)
@@ -93,7 +93,7 @@ class RealEngineTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.relay.stop)
         self.store = self.relay.service.store
         self.claude = self.relay.transports[Side.CLAUDE]
-        self.cli = load_cli_module('spark_session_relay_cli_engine')
+        self.cli = load_cli_module('spark_agent_relay_cli_engine')
         self.cli_env = {'XDG_RUNTIME_DIR': str(self.paths.relay_runtime.parent), 'HOME': str(Path.home()),
                         'PATH': '/usr/bin:/bin'}
         self.wrapper = eh.write_cli_wrapper(self.root / 'bin', CLI, self.paths.relay_runtime.parent)
@@ -117,9 +117,9 @@ class RealEngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(engine.leftovers(), [], 'the engine left files behind')
 
     def pause(self):
-        self.paths.pause_flag.touch()                  # what spark-session-relay admin pause does; the dispatcher stops writing
+        self.paths.pause_flag.touch()                  # what spark-agent-relay admin pause does; the dispatcher stops writing
 
-    async def spark_session_relay(self, *argv) -> dict:
+    async def spark_agent_relay(self, *argv) -> dict:
         """The real CLI, run by this process (so it acts as the fake Codex task); returns its JSON answer."""
         def never_autostart(command, env):
             raise AssertionError('the CLI tried to start a relay')
@@ -132,7 +132,7 @@ class RealEngineTests(unittest.IsolatedAsyncioTestCase):
         return answer
 
     async def pair(self, engine, body) -> dict:
-        return await self.spark_session_relay('pair', engine.host_id, '-m', body)
+        return await self.spark_agent_relay('pair', engine.host_id, '-m', body)
 
     async def until(self, check, timeout, what):
         deadline = time.monotonic() + timeout
@@ -179,8 +179,8 @@ class RealEngineTests(unittest.IsolatedAsyncioTestCase):
         return '\n'.join(lines + list(self.log.lines)[-20:])
 
     def record(self, name, text):
-        """Keep evidence for a human when SPARK_SESSION_RELAY_ENGINE_EVIDENCE names a folder."""
-        folder = os.environ.get('SPARK_SESSION_RELAY_ENGINE_EVIDENCE')
+        """Keep evidence for a human when SPARK_AGENT_RELAY_ENGINE_EVIDENCE names a folder."""
+        folder = os.environ.get('SPARK_AGENT_RELAY_ENGINE_EVIDENCE')
         if folder:
             Path(folder).mkdir(parents=True, exist_ok=True)
             (Path(folder) / name).write_text(text)
@@ -214,13 +214,13 @@ class RealEngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any(r.get('type') == 'assistant' for r in engine.rows()[index + 1:]),
                         'the model did not answer the delivered message')
 
-    async def test_2_the_model_replies_by_running_the_real_spark_session_relay_cli(self):
+    async def test_2_the_model_replies_by_running_the_real_spark_agent_relay_cli(self):
         engine = await self.start_engine('Engine test 2', tools='Bash')
-        # The wrapper's full path: ~/.bashrc may put an installed spark-session-relay (aimed at the real relay) first on PATH.
+        # The wrapper's full path: ~/.bashrc may put an installed spark-agent-relay (aimed at the real relay) first on PATH.
         answer = await self.pair(engine, f'Engine test 2: answer by running `{self.wrapper} send -m PONG` with the '
                                          'Bash tool.')
         self.assertEqual(answer['result'], 'delivered', answer['text'])
-        reply = await self.until(self.delivered_reply, TURN_S, 'the reply sent with spark-session-relay send to reach Codex')
+        reply = await self.until(self.delivered_reply, TURN_S, 'the reply sent with spark-agent-relay send to reach Codex')
         self.pause()
         pair = self.store.pairs[reply.pair_id]
         self.assertIn('PONG', reply.body.upper())
@@ -230,7 +230,7 @@ class RealEngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.codex_got(reply),
                          title_line('Claude session', 'Engine test 2', pair, reply.created_at) + '\n' + reply.body)
         # The engine ran the CLI as a child, and identity attributed the call to that engine.
-        self.assertTrue(any('spark-session-relay' in use.get('command', '') and 'send' in use['command']
+        self.assertTrue(any('spark-agent-relay' in use.get('command', '') and 'send' in use['command']
                             for _, use in engine.tool_uses('Bash')))
         delivered = f'Message #{reply.seq} delivered to Codex task "{CODEX_TITLE}"'
         await self.until(lambda: any(delivered in text for _, text in engine.tool_results()), 60,
@@ -311,7 +311,7 @@ class RealEngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([(m.notice_kind, m.recipient) for m in self.store.messages.values() if m.kind == 'notice'],
                          [('ended', Side.CODEX)])
         self.assertEqual(self.codex_got(notice),
-                         f'From Spark Session Relay [notice · pair {pair.short_id}]: Spark Session Relay ended the conversation: your first '
+                         f'From Spark Agent Relay [notice · pair {pair.short_id}]: Spark Agent Relay ended the conversation: your first '
                          'message #1 was not delivered (the Claude inbox reported it expired).')
         # The model never saw it: no transcript row names it, and the engine only reported holding it.
         self.assertFalse(any(msg.id in json.dumps(row) for row in engine.rows()))
@@ -410,7 +410,7 @@ class EngineHarnessTests(unittest.TestCase):
         for owned in (paths.api_socket, paths.lock_file, paths.journal_dir, paths.pause_flag, paths.shared_tmp_root):
             self.assertTrue(owned.is_relative_to(root), owned)
         self.assertEqual(paths.reply_socket.parent, paths.cc_socks_dir)
-        self.assertRegex(paths.reply_socket.name, r'^spark-session-relay-test-[0-9a-f]{12}\.sock$')
+        self.assertRegex(paths.reply_socket.name, r'^spark-agent-relay-test-[0-9a-f]{12}\.sock$')
         self.assertNotEqual(paths.reply_socket.name, eh.EnginePaths.for_engines(root).reply_socket.name)
 
     def test_the_newest_bundled_engine_is_used(self):

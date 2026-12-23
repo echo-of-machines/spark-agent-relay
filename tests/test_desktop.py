@@ -1,4 +1,4 @@
-"""Native monitor tests. Set SPARK_SESSION_RELAY_DESKTOP_TESTS=1 to also exercise GTK on a display."""
+"""Native monitor tests. Set SPARK_AGENT_RELAY_DESKTOP_TESTS=1 to also exercise GTK on a display."""
 from datetime import datetime, timedelta
 import http.client
 import http.server
@@ -10,11 +10,11 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from spark_session_relay import desktop_feed as feed
-from spark_session_relay import desktop_notice
-from spark_session_relay.config import Paths
-from spark_session_relay.desktop_style import appearance
-from spark_session_relay.install_desktop import desktop_entry, install
+from spark_agent_relay import desktop_feed as feed
+from spark_agent_relay import desktop_notice
+from spark_agent_relay.config import Paths
+from spark_agent_relay.desktop_style import appearance
+from spark_agent_relay.install_desktop import desktop_entry, install
 from tests.test_board import sample_snapshot
 
 
@@ -38,9 +38,9 @@ class DesktopStyle(unittest.TestCase):
             self.config.write_text(bad)
             self.assertEqual(appearance(self.config), ('system', 14, 12))
 
-    @unittest.skipUnless(os.environ.get('SPARK_SESSION_RELAY_DESKTOP_TESTS') == '1', 'requires a GTK display')
+    @unittest.skipUnless(os.environ.get('SPARK_AGENT_RELAY_DESKTOP_TESTS') == '1', 'requires a GTK display')
     def test_native_palette_tracks_mode_with_codex_text_sizes(self):
-        from spark_session_relay.desktop import Adw, Gdk, Gtk, Pango, apply_style
+        from spark_agent_relay.desktop import Adw, Gdk, Gtk, Pango, apply_style
 
         Adw.init()
         manager = Adw.StyleManager.get_default()
@@ -99,16 +99,16 @@ class CloseReminder(unittest.TestCase):
 
     def test_write_failure_does_not_prevent_closing(self):
         with patch.object(desktop_notice, 'atomic_json_write', side_effect=OSError('full')), \
-                self.assertLogs('spark_session_relay.desktop_notice', level='WARNING'):
+                self.assertLogs('spark_agent_relay.desktop_notice', level='WARNING'):
             desktop_notice.hide_for_month(self.path)
         self.assertFalse(desktop_notice.hidden(self.path))
 
-    @unittest.skipUnless(os.environ.get('SPARK_SESSION_RELAY_DESKTOP_TESTS') == '1', 'requires a GTK display')
+    @unittest.skipUnless(os.environ.get('SPARK_AGENT_RELAY_DESKTOP_TESTS') == '1', 'requires a GTK display')
     def test_gtk_cancel_close_and_reopen(self):
-        from spark_session_relay.desktop import Adw, Monitor
+        from spark_agent_relay.desktop import Adw, Monitor
         from gi.repository import Gio
 
-        app = Adw.Application(application_id='local.sparksessionrelay.Test', flags=Gio.ApplicationFlags.NON_UNIQUE)
+        app = Adw.Application(application_id='local.sparkagentrelay.Test', flags=Gio.ApplicationFlags.NON_UNIQUE)
         app.register()
 
         def request_close():
@@ -277,11 +277,11 @@ class DesktopEntry(unittest.TestCase):
             text = entry.read_text()
             self.assertIn('StartupWMClass=' + feed.APP_ID, text)
             self.assertIn('Icon=' + feed.APP_ID, text)
-            self.assertIn('open-spark-session-relay.py"', text)
+            self.assertIn('open-spark-agent-relay.py"', text)
             self.assertNotIn('http:', text)
 
     def test_launcher_path_is_quoted(self):
         entry = desktop_entry(Path('/home/test/Work 50%'))
-        self.assertIn('Exec=/usr/bin/python3 "/home/test/Work 50%%/open-spark-session-relay.py"', entry)
+        self.assertIn('Exec=/usr/bin/python3 "/home/test/Work 50%%/open-spark-agent-relay.py"', entry)
         with self.assertRaises(ValueError):
             desktop_entry(Path('bad\npath'))

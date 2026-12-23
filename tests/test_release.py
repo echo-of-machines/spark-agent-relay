@@ -5,22 +5,22 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from spark_session_relay.antigravity import install as helper
+from spark_agent_relay.antigravity import install as helper
 
-from spark_session_relay.antigravity.install import install
-from spark_session_relay.config import Paths
-from spark_session_relay.desktop_feed import APP_ID
-from spark_session_relay.install_desktop import install as install_monitor
+from spark_agent_relay.antigravity.install import install
+from spark_agent_relay.config import Paths
+from spark_agent_relay.desktop_feed import APP_ID
+from spark_agent_relay.install_desktop import install as install_monitor
 
 
 class ReleaseLayout(unittest.TestCase):
     def test_standalone_artifacts(self):
         root = Path(__file__).resolve().parent.parent
-        self.assertTrue((root / 'spark-session-relay').stat().st_mode & 0o111)
-        self.assertTrue((root / 'skill/spark-session-relay/SKILL.md').is_file())
+        self.assertTrue((root / 'spark-agent-relay').stat().st_mode & 0o111)
+        self.assertTrue((root / 'skill/spark-agent-relay/SKILL.md').is_file())
         with tempfile.TemporaryDirectory() as directory:
             entry = install_monitor(Path(directory), root)
-            self.assertIn(str(root / 'open-spark-session-relay.py'), entry.read_text())
+            self.assertIn(str(root / 'open-spark-agent-relay.py'), entry.read_text())
             self.assertEqual(entry.stem, APP_ID)
 
     def test_helper_install_reports_concurrent_edit_without_overwriting_it(self):
@@ -50,12 +50,12 @@ class ReleaseLayout(unittest.TestCase):
             data = {'sidecars': {'unrelated': {'enabled': False}}, 'other': ['retain']}
             config.write_text(json.dumps(data))
             install(paths.home)
-            data['sidecars']['spark-session-relay'] = {'enabled': True}
+            data['sidecars']['spark-agent-relay'] = {'enabled': True}
             self.assertEqual(json.loads(config.read_text()), data)
             initial = config.read_bytes()
             install(paths.home)
             self.assertEqual(config.read_bytes(), initial)
-            directory = config.parent / 'sidecars/spark-session-relay'
+            directory = config.parent / 'sidecars/spark-agent-relay'
             self.assertEqual(json.loads((directory / 'sidecar.json').read_text())['display_name'],
-                             'Spark Session Relay')
+                             'Spark Agent Relay')
             self.assertIn(paths.antigravity_socket.name, (directory / 'sidecar.py').read_text())

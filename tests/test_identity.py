@@ -2,25 +2,25 @@
 import tempfile
 import unittest
 
-from spark_session_relay.config import EXIT_NOT_ALLOWED
-from spark_session_relay.identity import IdentityError, IdentityResolver
-from spark_session_relay.model import Caller, ClaudeSession, Side
-from spark_session_relay.procfs import Proc
+from spark_agent_relay.config import EXIT_NOT_ALLOWED
+from spark_agent_relay.identity import IdentityError, IdentityResolver
+from spark_agent_relay.model import Caller, ClaudeSession, Side
+from spark_agent_relay.procfs import Proc
 from tests.fakes import (add_claude_session, add_codex_process_tree, make_file, remove_proc,
                          test_paths, write_proc)
 
-NEXT_USE = ('NEXT: use spark-session-relay only from Claude Desktop, Codex Desktop or Antigravity Desktop; '
+NEXT_USE = ('NEXT: use spark-agent-relay only from Claude Desktop, Codex Desktop or Antigravity Desktop; '
             'if you are in one, tell the user.')
-NOT_AGENT = ('Spark Session Relay only accepts calls from Claude Desktop, Codex Desktop and Antigravity Desktop. '
+NOT_AGENT = ('Spark Agent Relay only accepts calls from Claude Desktop, Codex Desktop and Antigravity Desktop. '
              + NEXT_USE)
-SANDBOXED = ("This Codex task's sandbox is not full access, so it cannot use Spark Session Relay. "
+SANDBOXED = ("This Codex task's sandbox is not full access, so it cannot use Spark Agent Relay. "
              'NEXT: ask the user to switch this task to full access.')
-CHANGED = ('Spark Session Relay could not confirm who is calling: the calling process changed or exited '
+CHANGED = ('Spark Agent Relay could not confirm who is calling: the calling process changed or exited '
            'during the check. NEXT: run the same command again.')
 
 
 def unsupported(label):
-    return f'Spark Session Relay does not support this app ({label}). ' + NEXT_USE
+    return f'Spark Agent Relay does not support this app ({label}). ' + NEXT_USE
 
 
 THREAD = '0000aa04-0000-7000-8000-000000000004'
@@ -120,7 +120,7 @@ class ClaudeCallerTests(IdentityTestBase):
     def test_deeper_descendant_is_that_session(self):
         session = self.live_engine()
         self.child(300, 200)
-        python = self.child(400, 300, exe='/usr/bin/python3.14', cmdline=['python3', 'spark-session-relay'])
+        python = self.child(400, 300, exe='/usr/bin/python3.14', cmdline=['python3', 'spark-agent-relay'])
         caller = self.resolver().resolve(python, 'pair')
         self.assertEqual((caller.side, caller.endpoint_id, caller.pid),
                          (Side.CLAUDE, session.host_session_id, python))
@@ -316,7 +316,7 @@ class OtherCallerTests(IdentityTestBase):
 
     def test_admin_from_a_process_with_no_agent_runtime_above_it_is_user(self):
         self.child(900, 1)
-        self.child(910, 900, exe='/usr/bin/python3.14', cmdline=['python3', 'spark-session-relay', 'admin', 'resume'])
+        self.child(910, 900, exe='/usr/bin/python3.14', cmdline=['python3', 'spark-agent-relay', 'admin', 'resume'])
         for pid in (900, 910):
             with self.subTest(pid=pid):
                 caller = self.resolver().resolve(pid, 'admin')
@@ -325,7 +325,7 @@ class OtherCallerTests(IdentityTestBase):
                 self.assertFalse(caller.is_agent)
 
     def test_admin_from_a_claude_session_is_that_session(self):
-        # C11: the service then allows it only 'spark-session-relay admin list'.
+        # C11: the service then allows it only 'spark-agent-relay admin list'.
         session = self.live_engine()
         bash = self.child(300, 200)
         caller = self.resolver().resolve(bash, 'admin')

@@ -1,4 +1,4 @@
-"""Shared parts of the Spark Session Relay gate scripts: results files, safety refusals, exit codes."""
+"""Shared parts of the Spark Agent Relay gate scripts: results files, safety refusals, exit codes."""
 import json
 import time
 from pathlib import Path

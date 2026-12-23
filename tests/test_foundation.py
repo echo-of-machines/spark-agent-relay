@@ -4,19 +4,19 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from spark_session_relay import config
-from spark_session_relay.config import Paths
-from spark_session_relay.model import (FINAL_STATES, NOT_DELIVERED_STATES, NOTICE_KINDS, Endpoint, Message, MsgState, Pair,
+from spark_agent_relay import config
+from spark_agent_relay.config import Paths
+from spark_agent_relay.model import (FINAL_STATES, NOT_DELIVERED_STATES, NOTICE_KINDS, Endpoint, Message, MsgState, Pair,
                            Side)
-from spark_session_relay.transports import Transport, journal_target, target_hook
+from spark_agent_relay.transports import Transport, journal_target, target_hook
 from tests import fakes
 
 
 class Foundation(unittest.TestCase):
     def test_package_init_is_empty(self):
-        # The stdlib-only CLI and tests import spark_session_relay.config without pulling in aiohttp.
-        import spark_session_relay
-        self.assertEqual(Path(spark_session_relay.__file__).read_text(), '')
+        # The stdlib-only CLI and tests import spark_agent_relay.config without pulling in aiohttp.
+        import spark_agent_relay
+        self.assertEqual(Path(spark_agent_relay.__file__).read_text(), '')
 
     def test_paths_for_test_keeps_everything_under_root(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -30,9 +30,9 @@ class Foundation(unittest.TestCase):
 
     def test_default_paths(self):
         paths = Paths.default()
-        self.assertEqual(paths.reply_socket.name, 'spark-session-relay.sock')
+        self.assertEqual(paths.reply_socket.name, 'spark-agent-relay.sock')
         self.assertEqual(paths.reply_socket.parent.name, 'cc-socks')
-        self.assertEqual(paths.state_dir.name, 'spark-session-relay')
+        self.assertEqual(paths.state_dir.name, 'spark-agent-relay')
         self.assertEqual(config.BOARD_PORT, 7789)
 
     def test_basic_limits_only(self):

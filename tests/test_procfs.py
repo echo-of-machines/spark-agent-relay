@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from spark_session_relay.procfs import Proc
+from spark_agent_relay.procfs import Proc
 from tests.fakes import remove_proc, test_paths, write_proc
 
 

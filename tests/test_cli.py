@@ -1,6 +1,6 @@
-"""Tests for the spark-session-relay script.
+"""Tests for the spark-agent-relay script.
 
-The script has no .py suffix and must not import the spark_session_relay package, so it is
+The script has no .py suffix and must not import the spark_agent_relay package, so it is
 loaded with SourceFileLoader. A fake relay (http.server over a temporary unix
 socket), a fake systemd-run and a fake clock replace every real dependency.
 """
@@ -24,13 +24,13 @@ import uuid
 from pathlib import Path
 from unittest import mock
 
-from spark_session_relay import config
+from spark_agent_relay import config
 
 ROOT = Path(__file__).resolve().parent.parent
-CLI_PATH = ROOT / 'spark-session-relay'
+CLI_PATH = ROOT / 'spark-agent-relay'
 
 
-def load_cli(path=CLI_PATH, name='spark_session_relay_cli'):
+def load_cli(path=CLI_PATH, name='spark_agent_relay_cli'):
     """Import the suffix-less script (without leaving a stray .pyc in the repo root)."""
     loader = importlib.machinery.SourceFileLoader(name, str(path))
     spec = importlib.util.spec_from_loader(name, loader)
@@ -46,7 +46,7 @@ def load_cli(path=CLI_PATH, name='spark_session_relay_cli'):
 CLI = load_cli()
 
 ALREADY = ('Failed to start transient service unit: '
-           'Unit spark-session-relay.service was already loaded or has a fragment file.\n')
+           'Unit spark-agent-relay.service was already loaded or has a fragment file.\n')
 
 
 class FakeTime:
@@ -182,7 +182,7 @@ class CliTestCase(unittest.TestCase):
         self.home.mkdir()
         self.run_dir = self.root / 'run'
         self.run_dir.mkdir()
-        self.sock = self.run_dir / 'spark-session-relay' / 'api.sock'
+        self.sock = self.run_dir / 'spark-agent-relay' / 'api.sock'
         self.env = {'HOME': str(self.home), 'XDG_RUNTIME_DIR': str(self.run_dir), 'PATH': '/usr/bin:/bin'}
         self.time = FakeTime()
         self.runner = FakeRunner()
@@ -222,20 +222,20 @@ class ModuleShapeTests(unittest.TestCase):
         for name in ('EXIT_OK', 'EXIT_RULES', 'EXIT_UNCERTAIN', 'EXIT_UNAVAILABLE', 'EXIT_NOT_ALLOWED'):
             self.assertEqual(getattr(CLI, name), getattr(config, name), name)
 
-    def test_source_never_imports_spark_session_relay(self):
+    def test_source_never_imports_spark_agent_relay(self):
         tree = ast.parse(CLI_PATH.read_text())
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
-                self.assertFalse(any(a.name.split('.')[0] == 'spark_session_relay' for a in node.names))
+                self.assertFalse(any(a.name.split('.')[0] == 'spark_agent_relay' for a in node.names))
             if isinstance(node, ast.ImportFrom):
-                self.assertNotEqual((node.module or '').split('.')[0], 'spark_session_relay')
+                self.assertNotEqual((node.module or '').split('.')[0], 'spark_agent_relay')
 
     def test_loading_does_not_pull_in_the_package(self):
         code = ('import importlib.machinery, importlib.util, sys\n'
                 f'loader = importlib.machinery.SourceFileLoader("cli", {str(CLI_PATH)!r})\n'
                 'spec = importlib.util.spec_from_loader("cli", loader)\n'
                 'loader.exec_module(importlib.util.module_from_spec(spec))\n'
-                'print(sorted(m for m in sys.modules if m.split(".")[0] in ("spark_session_relay", "aiohttp")))\n')
+                'print(sorted(m for m in sys.modules if m.split(".")[0] in ("spark_agent_relay", "aiohttp")))\n')
         done = subprocess.run([sys.executable, '-B', '-c', code], cwd=ROOT, capture_output=True, text=True,
                               timeout=30, env={'PATH': '/usr/bin:/bin'})
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -401,7 +401,7 @@ class RequestTests(CliTestCase):
         for argv in ([], ['chat']):
             code, out = self.cli(*argv)
             self.assertEqual(code, 2)
-            self.assertIn('usage: spark-session-relay', out)
+            self.assertIn('usage: spark-agent-relay', out)
             self.assertNext(out)
 
     def test_help_exits_zero_without_contacting_relay(self):
@@ -451,7 +451,7 @@ class BodyRefusalTests(CliTestCase):
     def test_body_limit_counts_utf8_bytes(self):
         limit = CLI.BODY_MAX_BYTES
         out = self.refused('send', '-m', 'x' * (limit + 1), result='too_large')
-        self.assertIn('/tmp/spark-session-relay/', out)
+        self.assertIn('/tmp/spark-agent-relay/', out)
         self.refused('send', '-m', 'é' * (limit // 2 + 1))          # fewer chars than the limit, more bytes
         self.refused('send', stdin=byte_stdin(b'y' * (limit + 10)))
         self.assertEqual(self.cli('send', '-m', 'x' * limit)[0], 0)
@@ -552,14 +552,14 @@ class OutputTests(CliTestCase):
 
 class ConnectionTests(CliTestCase):
     def expected_argv(self, root=ROOT):
-        return ['systemd-run', '--user', '--unit=spark-session-relay', '--collect', '--quiet',
+        return ['systemd-run', '--user', '--unit=spark-agent-relay', '--collect', '--quiet',
                 f'--setenv=HOME={self.home}', '--setenv=PATH=/usr/bin:/bin',
                 f'--setenv=XDG_RUNTIME_DIR={self.run_dir}', f'--working-directory={root}',
-                '/usr/bin/python3', '-m', 'spark_session_relay.daemon']
+                '/usr/bin/python3', '-m', 'spark_agent_relay.daemon']
 
     def test_socket_path_comes_from_xdg_runtime_dir(self):
         self.assertEqual(CLI.api_socket(self.env), str(self.sock))
-        self.assertEqual(CLI.api_socket({'HOME': '/h'}), f'/run/user/{os.getuid()}/spark-session-relay/api.sock')
+        self.assertEqual(CLI.api_socket({'HOME': '/h'}), f'/run/user/{os.getuid()}/spark-agent-relay/api.sock')
 
     def test_socket_path_can_be_injected(self):
         other = self.root / 'other.sock'
@@ -599,9 +599,9 @@ class ConnectionTests(CliTestCase):
     def test_working_directory_resolves_a_symlinked_cli(self):
         link_dir = self.root / 'bin'
         link_dir.mkdir()
-        link = link_dir / 'spark-session-relay'
+        link = link_dir / 'spark-agent-relay'
         link.symlink_to(CLI_PATH)
-        linked = load_cli(link, 'spark_session_relay_cli_linked')
+        linked = load_cli(link, 'spark_agent_relay_cli_linked')
         runner = FakeRunner(returncode=1, stderr='Failed to connect to bus\n')
         linked.main(['whoami'], stdin=TtyStdin(), stdout=io.StringIO(), env=self.env, runner=runner,
                     sleep=self.time.sleep, clock=self.time.clock)
@@ -628,7 +628,7 @@ class ConnectionTests(CliTestCase):
         runner = FakeRunner(returncode=1, stderr=ALREADY)
         code, out = self.cli('whoami', runner=runner)
         self.assertEqual(code, 5)
-        self.assertIn('relay hung — ask the user to restart Spark Session Relay', out)
+        self.assertIn('relay hung — ask the user to restart Spark Agent Relay', out)
         self.assertNext(out)
         self.assertEqual(len(runner.calls), 1)
         self.assertGreater(self.time.slept, 9.99)

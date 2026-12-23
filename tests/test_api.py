@@ -1,4 +1,4 @@
-"""Tests for spark_session_relay.api: the agent API on a real temporary unix socket.
+"""Tests for spark_agent_relay.api: the agent API on a real temporary unix socket.
 
 A stub service and a stub identity resolver stand in for the relay. The client is this
 test process, so the API must report os.getpid() as the caller (SO_PEERCRED).
@@ -11,11 +11,11 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
-from spark_session_relay import api, texts
-from spark_session_relay.config import EXIT_NOT_ALLOWED, EXIT_OK, EXIT_RULES, EXIT_UNAVAILABLE, VERSION
-from spark_session_relay.identity import SANDBOX_TEXT, IdentityError, IdentityUnavailable
-from spark_session_relay.model import Caller, Side
-from spark_session_relay.service import Result
+from spark_agent_relay import api, texts
+from spark_agent_relay.config import EXIT_NOT_ALLOWED, EXIT_OK, EXIT_RULES, EXIT_UNAVAILABLE, VERSION
+from spark_agent_relay.identity import SANDBOX_TEXT, IdentityError, IdentityUnavailable
+from spark_agent_relay.model import Caller, Side
+from spark_agent_relay.service import Result
 from tests.fakes import StubIdentity, api_request
 
 CLAUDE_ID = 'local_6f1c2d3e-4a5b-4c6d-8e7f-001122334455'
@@ -42,7 +42,7 @@ class StubService:
 class ApiCase(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.path = Path(self._tmp.name) / 'spark-session-relay' / 'api.sock'
+        self.path = Path(self._tmp.name) / 'spark-agent-relay' / 'api.sock'
         self.service = StubService()
         self.identity = StubIdentity(CALLER)
         self.changes = []
@@ -162,7 +162,7 @@ class RefusalTests(ApiCase):
 
     async def test_an_unexpected_service_error_is_exit_5_and_logs_no_content(self):
         self.service.error = RuntimeError('SECRET BODY TEXT')
-        with self.assertLogs('spark_session_relay.api', 'ERROR') as logs:
+        with self.assertLogs('spark_agent_relay.api', 'ERROR') as logs:
             answer = await self.post('send', {'req_id': 'r-7', 'args': {'body': 'SECRET BODY TEXT'}})
         self.assertEqual(answer, {'exit': EXIT_UNAVAILABLE, 'result': 'error', 'text': texts.internal_error(),
                                   'data': {}})
@@ -172,19 +172,19 @@ class RefusalTests(ApiCase):
 
     async def test_a_resolver_crash_is_exit_5(self):
         self.identity.error = KeyError('boom')
-        with self.assertLogs('spark_session_relay.api', 'ERROR'):
+        with self.assertLogs('spark_agent_relay.api', 'ERROR'):
             answer = await self.post('whoami', {'req_id': None, 'args': {}})
         self.assertEqual((answer['exit'], answer['result']), (EXIT_UNAVAILABLE, 'error'))
         self.assertEqual(self.service.calls, [])
 
     async def test_a_result_that_is_not_json_safe_is_exit_5(self):
         self.service.result = Result(EXIT_OK, 'delivered', 'ok\nNEXT: stop.', {'when': object()})
-        with self.assertLogs('spark_session_relay.api', 'ERROR'):
+        with self.assertLogs('spark_agent_relay.api', 'ERROR'):
             answer = await self.post('status', {'req_id': None, 'args': {}})
         self.assertEqual((answer['exit'], answer['result']), (EXIT_UNAVAILABLE, 'error'))
 
     async def test_requests_are_logged_without_bodies(self):
-        with self.assertLogs('spark_session_relay.api', 'INFO') as logs:
+        with self.assertLogs('spark_agent_relay.api', 'INFO') as logs:
             await self.post('send', {'req_id': 'r-8', 'args': {'body': 'PRIVATE WORDS'}})
         logged = '\n'.join(logs.output)
         self.assertIn('send', logged)
@@ -203,7 +203,7 @@ class ChangeHookTests(ApiCase):
 
     async def test_on_change_runs_even_when_the_op_failed(self):
         self.service.error = RuntimeError('x')
-        with self.assertLogs('spark_session_relay.api', 'ERROR'):
+        with self.assertLogs('spark_agent_relay.api', 'ERROR'):
             await self.post('send', {'req_id': 'r-9', 'args': {'body': 'x'}})
         self.assertEqual(self.changes, [1])
 
@@ -212,7 +212,7 @@ class ChangeHookTests(ApiCase):
             raise OSError('board gone')
         await self.runner.cleanup()
         self.runner = await api.start_api(api.build_api_app(self.service, self.identity, on_change=broken), self.path)
-        with self.assertLogs('spark_session_relay.api', 'WARNING'):
+        with self.assertLogs('spark_agent_relay.api', 'WARNING'):
             answer = await self.post('send', {'req_id': 'r-10', 'args': {'body': 'x'}})
         self.assertEqual(answer['result'], 'delivered')
 

@@ -6,10 +6,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from spark_session_relay.claude import discovery
-from spark_session_relay.claude.discovery import ClaudeDiscovery
-from spark_session_relay.model import ClaudeSession, SavedClaudeSession
-from spark_session_relay.procfs import Proc
+from spark_agent_relay.claude import discovery
+from spark_agent_relay.claude.discovery import ClaudeDiscovery
+from spark_agent_relay.model import ClaudeSession, SavedClaudeSession
+from spark_agent_relay.procfs import Proc
 from tests.fakes import (add_claude_session, add_saved_claude_session, claude_metadata_path, edit_json,
                          make_file, remove_proc, set_claude_status, test_paths, write_proc)
 

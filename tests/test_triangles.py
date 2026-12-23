@@ -5,11 +5,11 @@ import json
 import unittest
 import uuid
 
-from spark_session_relay import rules
-from spark_session_relay.dispatch import Dispatcher
-from spark_session_relay.model import Caller, Endpoint, MsgState, Pair, Readiness, Side
-from spark_session_relay.service import RelayService
-from spark_session_relay.store import Store, StoreCorrupt
+from spark_agent_relay import rules
+from spark_agent_relay.dispatch import Dispatcher
+from spark_agent_relay.model import Caller, Endpoint, MsgState, Pair, Readiness, Side
+from spark_agent_relay.service import RelayService
+from spark_agent_relay.store import Store, StoreCorrupt
 from tests.fakes import claude_session, new_pair
 from tests.test_antigravity import AG, TARGET, App
 from tests.test_service import CLAUDE, CLAUDE_2, CLAUDE_ID, CODEX, CODEX_ID, ServiceCase

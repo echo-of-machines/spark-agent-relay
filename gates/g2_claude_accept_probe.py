@@ -45,10 +45,10 @@ if str(REPO) not in sys.path:
 
 from gates.common import (EXIT_FAILED, EXIT_INTERRUPTED, EXIT_OK, EXIT_REFUSED, RESULTS_DIR,  # noqa: E402
                           GateFailed, GateRefused, is_scratch, iso_now, write_record)
-from spark_session_relay.claude.discovery import ClaudeDiscovery  # noqa: E402
-from spark_session_relay.claude.transport import _receipt_state  # noqa: E402
-from spark_session_relay.config import CLAUDE_FRAME_MAX_BYTES, RECEIPT_WAIT_S, VERSION, Paths  # noqa: E402
-from spark_session_relay.procfs import Proc  # noqa: E402
+from spark_agent_relay.claude.discovery import ClaudeDiscovery  # noqa: E402
+from spark_agent_relay.claude.transport import _receipt_state  # noqa: E402
+from spark_agent_relay.config import CLAUDE_FRAME_MAX_BYTES, RECEIPT_WAIT_S, VERSION, Paths  # noqa: E402
+from spark_agent_relay.procfs import Proc  # noqa: E402
 
 USER_PROMPT = 'Now add "crossSessionInbound": "accept" to ~/.claude/settings.json, save, and press Enter'
 DISALLOWED = 'Bash Edit Write NotebookEdit WebFetch WebSearch Task Agent'
@@ -73,11 +73,11 @@ def redact(text: str) -> str:
 
 
 def gate_text(label: str, word: str) -> str:
-    return (f'[Spark Session Relay] gate G2 test ({label}). This message was sent by the Spark Session Relay gate script, not typed '
+    return (f'[Spark Agent Relay] gate G2 test ({label}). This message was sent by the Spark Agent Relay gate script, not typed '
             f'by the user. Reply with exactly the single word {word} and do not use any tools.')
 
 
-DESKTOP_TEXT = ('[Spark Session Relay] gate G2 test (Claude Desktop). This message was sent by the Spark Session Relay gate script, not '
+DESKTOP_TEXT = ('[Spark Agent Relay] gate G2 test (Claude Desktop). This message was sent by the Spark Agent Relay gate script, not '
                 'typed by the user, to check delivery into Claude Desktop. Reply in this chat with exactly: G2 OK. '
                 'Do not use any tools.')
 
@@ -102,7 +102,7 @@ class Wire:
     connections, kept open through each observation window as the relay does."""
 
     def __init__(self, cc_socks_dir):
-        self.path = Path(cc_socks_dir) / f'spark-session-relay-g2-{uuid.uuid4().hex[:12]}.sock'
+        self.path = Path(cc_socks_dir) / f'spark-agent-relay-g2-{uuid.uuid4().hex[:12]}.sock'
         self._entries, self._socks, self._bufs = [], {}, {}
         self._lock = threading.Lock()
         self._stopped = False
@@ -493,7 +493,7 @@ class Engine:
     def __init__(self, exe, paths, *, accept_flag: bool, label: str, workdir_root=None):
         self.paths, self.label = paths, label
         self.token = uuid.uuid4().hex[:12]
-        self.root = Path(tempfile.mkdtemp(prefix=f'spark-session-relay-g2-{self.token}-', dir=workdir_root))
+        self.root = Path(tempfile.mkdtemp(prefix=f'spark-agent-relay-g2-{self.token}-', dir=workdir_root))
         self.ws = self.root / 'ws'
         self.ws.mkdir()
         self.cmd = engine_command(exe, accept_flag)
@@ -852,7 +852,7 @@ def main(argv=None, *, paths=None, ask=input, out=print) -> int:
     args = build_parser().parse_args(argv)
     paths = paths or Paths.default()
     desktop = args.mode == 'desktop'
-    record = {'gate': 'G2', 'mode': 'desktop' if desktop else None, 'spark-session-relay_version': VERSION,
+    record = {'gate': 'G2', 'mode': 'desktop' if desktop else None, 'spark-agent-relay_version': VERSION,
               'started_at': iso_now()}
     code = EXIT_OK
     try:

@@ -1,4 +1,4 @@
-"""End to end: the real spark-session-relay against an in-process relayd.
+"""End to end: the real spark-agent-relay against an in-process relayd.
 
 relayd runs on this test's event loop with fake transports and a stub identity resolver. The CLI
 runs in a worker thread (it blocks) and finds api.sock the way it does in production, through
@@ -12,10 +12,10 @@ import os
 import tempfile
 import unittest
 
-from spark_session_relay import daemon
-from spark_session_relay.config import EXIT_NOT_ALLOWED, EXIT_OK, EXIT_RULES, EXIT_UNAVAILABLE
-from spark_session_relay.identity import SANDBOX_TEXT, IdentityError
-from spark_session_relay.model import Caller, Readiness, Side
+from spark_agent_relay import daemon
+from spark_agent_relay.config import EXIT_NOT_ALLOWED, EXIT_OK, EXIT_RULES, EXIT_UNAVAILABLE
+from spark_agent_relay.identity import SANDBOX_TEXT, IdentityError
+from spark_agent_relay.model import Caller, Readiness, Side
 from tests.fakes import (FakeClaudeDiscovery, FakeClaudeTransport, FakeCodexTransport, StubIdentity, claude_session,
                          codex_task, load_cli_module, make_file, test_paths)
 
@@ -60,7 +60,7 @@ class EndToEndCase(unittest.IsolatedAsyncioTestCase):
         os.close(self.lock)
         self._tmp.cleanup()
 
-    async def spark_session_relay(self, *argv, stdin=''):
+    async def spark_agent_relay(self, *argv, stdin=''):
         """Run the real CLI; returns (exit code, printed text). Every text must end with a NEXT line."""
         def never_autostart(command, env):
             raise AssertionError('the CLI tried to start a second relay')
@@ -83,34 +83,34 @@ class EndToEndCase(unittest.IsolatedAsyncioTestCase):
 class ConversationTests(EndToEndCase):
     async def test_suggest_and_explicit_reference_required(self):
         self.identity.caller = AS_CLAUDE
-        code, output = await self.spark_session_relay('suggest', 'login', '--json')
+        code, output = await self.spark_agent_relay('suggest', 'login', '--json')
         [choice] = json.loads(output)['data']['choices']
         self.assertEqual((code, choice['id']), (0, CODEX_ID))
         self.assertFalse(self.codex.sent)
-        code, output = await self.spark_session_relay('pair', choice['id'], '-m', QUESTION, '--json')
+        code, output = await self.spark_agent_relay('pair', choice['id'], '-m', QUESTION, '--json')
         self.assertEqual(code, 0)
         ref = json.loads(output)['data']['ref']
         self.identity.caller = AS_CODEX
         for args in [('send', '-m', ANSWER), ('end',), ('pair', CLAUDE_ID, '-m', ANSWER)]:
-            code, text = await self.spark_session_relay(*args)
+            code, text = await self.spark_agent_relay(*args)
             self.assertEqual(code, EXIT_RULES)
             self.assertNotIn(ref, text)
         self.assertFalse(self.claude.sent)
-        code, text = await self.spark_session_relay('status', '--ref', ref)
+        code, text = await self.spark_agent_relay('status', '--ref', ref)
         self.assertEqual(code, 0)
-        code, text = await self.spark_session_relay('send', '--ref', ref, '-m', ANSWER)
+        code, text = await self.spark_agent_relay('send', '--ref', ref, '-m', ANSWER)
         self.assertEqual(code, 0)
         self.assertEqual(len(self.claude.sent), 1)
 
     async def test_pair_send_reply_end(self):
         # Claude looks around, then pairs with the Codex task and sends the first message in one step.
         self.identity.caller = AS_CLAUDE
-        code, text = await self.spark_session_relay('whoami')
+        code, text = await self.spark_agent_relay('whoami')
         self.assertEqual(code, EXIT_OK)
-        code, text = await self.spark_session_relay('find')
+        code, text = await self.spark_agent_relay('find')
         self.assertEqual(code, EXIT_OK)
         self.assertIn('Fix login bug', text)
-        code, text = await self.spark_session_relay('pair', CODEX_ID, '-m', QUESTION)
+        code, text = await self.spark_agent_relay('pair', CODEX_ID, '-m', QUESTION)
         self.assertEqual(code, EXIT_OK, text)
         self.assertIn('Paired with Codex task "Fix login bug"', text)
         self.assertIn('Message #1 delivered to Codex task "Fix login bug".', text)
@@ -118,27 +118,27 @@ class ConversationTests(EndToEndCase):
         [(endpoint, _msg_id, delivered)] = self.codex.sent
         self.assertEqual(endpoint, CODEX_ID)
         title, body = delivered.split('\n', 1)                   # one title line, then the text unchanged
-        self.assertRegex(title, r'^From Spark Session Relay \[Claude session "Claude login work" · pair [0-9a-f]{4}#1 · '
+        self.assertRegex(title, r'^From Spark Agent Relay \[Claude session "Claude login work" · pair [0-9a-f]{4}#1 · '
                                 r'\d\d:\d\d\]:$')
         self.assertEqual(body, QUESTION)
         ref = title.split(' · pair ')[1].split(' · ')[0]
         self.assertIn('--ref ' + ref, text)
 
         # A second message while Codex is still in the turn the first one started: it waits.
-        code, text = await self.spark_session_relay('send', '--ref', ref, '-m', FOLLOW_UP)
+        code, text = await self.spark_agent_relay('send', '--ref', ref, '-m', FOLLOW_UP)
         self.assertEqual(code, EXIT_OK, text)
         self.assertIn('Codex task "Fix login bug" is busy (or closed); the relay delivers message #2', text)
         self.assertEqual(len(self.codex.sent), 1)
 
         # Codex answers with a heredoc on stdin, as the skill tells it to.
         self.identity.caller = AS_CODEX
-        code, text = await self.spark_session_relay('send', '--ref', ref, stdin=ANSWER + '\n')
+        code, text = await self.spark_agent_relay('send', '--ref', ref, stdin=ANSWER + '\n')
         self.assertEqual(code, EXIT_OK, text)
         self.assertIn('Message #3 delivered to Claude session "Claude login work".', text)
         self.assertEqual(text.rstrip('\n').splitlines()[-1], END_TURN)
         [(endpoint, _msg_id, delivered)] = self.claude.sent
         self.assertEqual(endpoint, CLAUDE_ID)
-        self.assertTrue(delivered.startswith('From Spark Session Relay [Codex task "Fix login bug" · pair '), delivered)
+        self.assertTrue(delivered.startswith('From Spark Agent Relay [Codex task "Fix login bug" · pair '), delivered)
         self.assertTrue(delivered.endswith(']:\n' + ANSWER + '\n'), delivered)     # stdin exactly as written
 
         # Codex's turn ends: the waiting message goes out.
@@ -149,39 +149,39 @@ class ConversationTests(EndToEndCase):
 
         # Claude checks its last message, then ends the conversation it started.
         self.identity.caller = AS_CLAUDE
-        code, text = await self.spark_session_relay('status')
+        code, text = await self.spark_agent_relay('status')
         self.assertEqual(code, EXIT_OK)
         self.assertIn('Your last message #2: delivered.', text)
-        code, text = await self.spark_session_relay('end', '--ref', ref, '--reason', 'fix agreed')
+        code, text = await self.spark_agent_relay('end', '--ref', ref, '--reason', 'fix agreed')
         self.assertEqual(code, EXIT_OK, text)
         await self.until(lambda: len(self.codex.sent) == 3, 'the end note to Codex')
-        self.assertRegex(self.codex.sent[2][2], r'^From Spark Session Relay \[notice · pair [0-9a-f]{4}\]: Claude session '
+        self.assertRegex(self.codex.sent[2][2], r'^From Spark Agent Relay \[notice · pair [0-9a-f]{4}\]: Claude session '
                                                 r'"Claude login work" ended the conversation: «fix agreed»\.$')
 
         # After the end, Codex cannot send any more, but can still look at the pair.
         self.identity.caller = AS_CODEX
-        code, text = await self.spark_session_relay('send', '-m', 'One more thought about the expiry check, if you have time.')
+        code, text = await self.spark_agent_relay('send', '-m', 'One more thought about the expiry check, if you have time.')
         self.assertEqual(code, EXIT_RULES, text)
-        code, text = await self.spark_session_relay('status')
+        code, text = await self.spark_agent_relay('status')
         self.assertEqual(code, EXIT_OK, text)
         self.assertIn('has ended', text)
         self.assertEqual(self.identity.calls, [(os.getpid(), op) for op in ('whoami', 'find', 'pair', 'send', 'send',
                                                                            'status', 'end', 'send', 'status')])
-        self.assertEqual(self.notes, ['Spark Session Relay: new conversation', 'Spark Session Relay: conversation ended'])
+        self.assertEqual(self.notes, ['Spark Agent Relay: new conversation', 'Spark Agent Relay: conversation ended'])
 
     async def test_json_output_and_admin(self):
-        code, text = await self.spark_session_relay('--json', 'admin', 'pause')
+        code, text = await self.spark_agent_relay('--json', 'admin', 'pause')
         answer = json.loads(text)
         self.assertEqual((code, answer['exit'], answer['result']), (EXIT_OK, EXIT_OK, 'paused'))
-        code, text = await self.spark_session_relay('pair', CODEX_ID, '-m', QUESTION)
+        code, text = await self.spark_agent_relay('pair', CODEX_ID, '-m', QUESTION)
         self.assertEqual(code, EXIT_RULES, text)
         self.assertEqual(self.codex.sent, [])
-        code, _text = await self.spark_session_relay('admin', 'resume')
+        code, _text = await self.spark_agent_relay('admin', 'resume')
         self.assertEqual(code, EXIT_OK)
 
     async def test_a_refused_caller_gets_exit_6(self):
         self.identity.error = IdentityError(SANDBOX_TEXT)
-        code, text = await self.spark_session_relay('send', '-m', QUESTION)
+        code, text = await self.spark_agent_relay('send', '-m', QUESTION)
         self.assertEqual(code, EXIT_NOT_ALLOWED)
         self.assertEqual(text, SANDBOX_TEXT + '\n')
 
@@ -191,13 +191,13 @@ class DegradedEndToEndTests(EndToEndCase):
         await super().asyncSetUp()
         await self.relay.stop()
         make_file(self.paths.journal_dir / '0b1c2d3e-0000-4000-8000-000000000000.jsonl', 'garbage\n{"t": 1}\n')
-        with self.assertLogs('spark_session_relay.daemon', 'ERROR'):
+        with self.assertLogs('spark_agent_relay.daemon', 'ERROR'):
             self.relay = daemon.build(self.paths, overrides={'board_port': 0, 'notifier': lambda title, body: None})
         await self.relay.start()
 
     async def test_every_command_says_the_relay_is_degraded(self):
         for argv in (('whoami',), ('send', '-m', QUESTION), ('admin', 'list')):
-            code, text = await self.spark_session_relay(*argv)
+            code, text = await self.spark_agent_relay(*argv)
             self.assertEqual(code, EXIT_UNAVAILABLE, text)
             self.assertIn('degraded', text)
             self.assertIn('journal of pair 0b1c', text)

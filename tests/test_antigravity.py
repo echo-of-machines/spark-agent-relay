@@ -7,13 +7,13 @@ import subprocess
 import uuid
 from unittest.mock import patch
 
-from spark_session_relay.antigravity import sidecar
-from spark_session_relay.antigravity.transport import AntigravityTransport, Session, sessions
-from spark_session_relay.identity import IdentityResolver, IdentityError
-from spark_session_relay.model import Caller, Delivery, Endpoint, MsgState, Pair, Readiness, Side
-from spark_session_relay.procfs import Proc
-from spark_session_relay.service import RelayService
-from spark_session_relay.store import Store
+from spark_agent_relay.antigravity import sidecar
+from spark_agent_relay.antigravity.transport import AntigravityTransport, Session, sessions
+from spark_agent_relay.identity import IdentityResolver, IdentityError
+from spark_agent_relay.model import Caller, Delivery, Endpoint, MsgState, Pair, Readiness, Side
+from spark_agent_relay.procfs import Proc
+from spark_agent_relay.service import RelayService
+from spark_agent_relay.store import Store
 from tests.fakes import FakeTransport, write_proc
 from tests.test_identity import StubClaude
 from tests.test_service import ServiceCase, CLAUDE_ID, CODEX_ID, CLAUDE, CODEX

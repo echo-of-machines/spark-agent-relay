@@ -4,9 +4,9 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from spark_session_relay.codex.queue import NativeQueue
-from spark_session_relay.model import MsgState
-from spark_session_relay.transports import target_hook
+from spark_agent_relay.codex.queue import NativeQueue
+from spark_agent_relay.model import MsgState
+from spark_agent_relay.transports import target_hook
 from tests.fakes import test_paths
 from tests.test_codex_transport import HELD, message
 

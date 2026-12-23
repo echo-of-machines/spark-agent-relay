@@ -1,0 +1,498 @@
+#!/usr/bin/python3
+"""spark-agent-relay: talk to the agent running in another desktop app, through Spark Agent Relay.
+
+This is the agent-facing command. It speaks HTTP over the
+relay's unix socket and prints the relay's answer, which always ends with a
+NEXT: line. Standard library only, and it never imports the spark_agent_relay package,
+so it runs from any Python and any working directory.
+"""
+import argparse
+import errno
+import http.client
+import json
+import os
+import pwd
+import socket
+import stat
+import subprocess
+import sys
+import time
+import uuid
+
+# Mirrors of spark_agent_relay.config (the tests check they match; this file must not import it).
+BODY_MAX_BYTES = 200 * 1024
+EXIT_OK = 0
+EXIT_RULES = 2
+EXIT_UNCERTAIN = 4
+EXIT_UNAVAILABLE = 5
+EXIT_NOT_ALLOWED = 6
+SYSTEMD_UNIT = 'spark-agent-relay'
+
+CONNECT_TIMEOUT_S = 5.0
+RESPONSE_TIMEOUT_S = 90.0      # above the relay's 20 s confirm window, below agents' 2 min shell timeouts
+PING_TIMEOUT_S = 2.0
+START_WAIT_S = 10.0
+PING_STEP_S = 0.2
+SPAWN_TIMEOUT_S = 20.0
+DAEMON_PATH = '/usr/bin:/bin'
+READ_ONLY_OPS = ('whoami', 'find', 'suggest', 'status')
+
+
+def _result(code, result, text, **data):
+    return {'exit': code, 'result': result, 'text': text, 'data': data}
+
+
+def _refused(result, why, next_step):
+    return _result(EXIT_RULES, result, f'Refused: {why}\nNEXT: {next_step}')
+
+
+class _Refusal(Exception):
+    def __init__(self, result):
+        super().__init__(result['result'])
+        self.result = result
+
+
+# ---------------------------------------------------------------- arguments
+
+class _Usage(Exception):
+    pass
+
+
+class _Done(Exception):
+    def __init__(self, code):
+        super().__init__(code)
+        self.code = code
+
+
+class _Parser(argparse.ArgumentParser):
+    """argparse that writes to an injected stream and never calls sys.exit."""
+
+    def __init__(self, *args, out=None, **kwargs):
+        if sys.version_info >= (3, 14):
+            kwargs.setdefault('color', False)
+        super().__init__(*args, **kwargs)
+        self._out = out
+
+    def _print_message(self, message, file=None):
+        if message and self._out is not None:
+            self._out.write(message)
+
+    def exit(self, status=0, message=None):
+        if message:
+            self._print_message(message)
+        raise _Done(status)
+
+    def error(self, message):
+        raise _Usage(f'{self.prog}: error: {message}\n{self.format_usage()}'
+                     'NEXT: fix the command and run it again (spark-agent-relay --help lists the commands).')
+
+
+def build_parser(out):
+    json_flag = argparse.ArgumentParser(add_help=False)
+    json_flag.add_argument('--json', action='store_true', default=argparse.SUPPRESS,
+                           help='print the relay answer as JSON')
+    parser = _Parser(prog='spark-agent-relay', out=out,
+                     description='Talk to the agent running in another desktop app, through Spark Agent Relay.')
+    parser.add_argument('--json', action='store_true', default=False, help='print the relay answer as JSON')
+    commands = parser.add_subparsers(dest='command', required=True, metavar='COMMAND')
+
+    def command(name, text):
+        return commands.add_parser(name, help=text, description=text, parents=[json_flag], out=out)
+
+    def body_options(cmd):
+        group = cmd.add_mutually_exclusive_group()
+        group.add_argument('-m', dest='message', metavar='TEXT', help='the message (default: stdin)')
+        group.add_argument('--body-file', metavar='PATH', help='read the message from this file')
+
+    command('whoami', 'your side, title and direct partners')
+    cmd = command('find', 'list the sessions you can reach in other apps')
+    cmd.add_argument('query', nargs='*', metavar='QUERY', help='fuzzy filter on title or folder')
+    cmd.add_argument('--all', action='store_true', help='also list closed matches (needs a QUERY)')
+    command('suggest', 'rank up to three partners per app').add_argument('query', nargs='*', metavar='KEYWORD')
+    for op in ('suggest', 'find'):
+        commands.choices[op].add_argument('--app', choices=('claude', 'codex', 'antigravity'))
+    cmd = command('pair', 'pair with TARGET and send the first message in one step')
+    cmd.add_argument('target', metavar='TARGET')
+    body_options(cmd)
+    send = command('send', 'send to the partner identified by the original reference')
+    body_options(send)
+    send.add_argument('--new', action='store_true', help='start a new request on an existing link')
+    for action in (cmd, send):
+        action.add_argument('--more', action='store_true', help='another authorized send remains in this turn')
+    command('end', 'end your pair; your partner gets a one-line note').add_argument('--reason', metavar='TEXT')
+    command('status', 'direct links and outstanding requests, or inspect a reference')
+    command('receive', 'collect a Codex reply or an Antigravity notification').add_argument(
+        '--ack', type=int, metavar='NUMBER', help='confirm a reply you have read')
+    for op in ('pair', 'send', 'end', 'receive', 'status'):
+        commands.choices[op].add_argument('--ref', metavar='PAIR#N', help='reference from the relay header or pair result')
+    actions = command('admin', "User controls (agents: only admin list)").add_subparsers(
+        dest='action', required=True, metavar='ACTION')
+    for name in ('list', 'end-all', 'pause', 'resume'):
+        actions.add_parser(name, parents=[json_flag], out=out)
+    actions.add_parser('end', parents=[json_flag], out=out).add_argument('pair', metavar='PAIR')
+    return parser
+
+
+# ---------------------------------------------------------------- paths and message bodies
+
+def runtime_dir(env):
+    return env.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}'
+
+
+def home_dir(env):
+    return env.get('HOME') or pwd.getpwuid(os.getuid()).pw_dir
+
+
+def api_socket(env):
+    return os.path.join(runtime_dir(env), 'spark-agent-relay', 'api.sock')
+
+
+def secret_reason(path, home):
+    """Why `path` must never be sent (None if it may be), checked before and after symlinks."""
+    ssh = {os.path.abspath(os.path.join(home, '.ssh')), os.path.realpath(os.path.join(home, '.ssh'))}
+    for p in (os.path.abspath(path), os.path.realpath(path)):
+        name = os.path.basename(p).lower()
+        if name.endswith('.key'):
+            return 'a key file'
+        if name.startswith('.credentials'):
+            return 'a credentials file'
+        if 'cc-socks' in p.split(os.sep):
+            return 'inside cc-socks'
+        if any(p == d or p.startswith(d + os.sep) for d in ssh):
+            return 'inside ~/.ssh'
+    return None
+
+
+def _read_body_file(path, env):
+    full = os.path.join(home_dir(env), path[2:]) if path.startswith('~/') else path
+    why = secret_reason(full, home_dir(env))
+    if why:
+        raise _Refusal(_refused('secret_path', f'{path} is {why}. Spark Agent Relay never carries keys, credentials '
+                                'or socket files.',
+                                'do not send secrets through Spark Agent Relay; describe what is needed instead, '
+                                'or ask the user.'))
+    real = os.path.realpath(full)
+    try:
+        if not stat.S_ISREG(os.stat(real).st_mode):
+            raise IsADirectoryError(errno.EISDIR, 'not a regular file')
+        with open(real, 'rb') as f:
+            return f.read(BODY_MAX_BYTES + 1)
+    except OSError as e:
+        raise _Refusal(_refused('unreadable', f'cannot read {path} ({e.strerror or e}).',
+                                'check the path, or give the message with -m TEXT or on stdin.')) from None
+
+
+def _piped(stdin):
+    """True when stdin can carry the message: present, open and not a terminal."""
+    try:
+        return stdin is not None and not stdin.isatty()
+    except (OSError, ValueError):           # closed stdin
+        return False
+
+
+def _read_stdin(stdin):
+    raw = getattr(stdin, 'buffer', None)
+    try:
+        return raw.read(BODY_MAX_BYTES + 1) if raw is not None else stdin.read()
+    except (OSError, ValueError) as e:
+        raise _Refusal(_refused('unreadable', f'cannot read stdin ({e}).',
+                                'give the message with -m TEXT or --body-file PATH.')) from None
+
+
+def _check_body(data):
+    too_large = _refused('too_large', f'the message is larger than {BODY_MAX_BYTES // 1024} KiB.',
+                         'write the content to a file under your pair folder /tmp/spark-agent-relay/<pair id>/ and '
+                         'send its absolute path with a short summary.')
+    not_text = _refused('not_text', 'the message is not valid UTF-8 text.',
+                        'send plain text; put binary content in a file under /tmp/spark-agent-relay/<pair id>/ and '
+                        'send its path.')
+    try:
+        size = len(data) if isinstance(data, bytes) else len(data.encode('utf-8'))
+        if size > BODY_MAX_BYTES:
+            raise _Refusal(too_large)
+        text = data.decode('utf-8') if isinstance(data, bytes) else data
+    except UnicodeError:
+        raise _Refusal(not_text) from None
+    if not text.strip():
+        raise _Refusal(_refused('empty', 'the message is empty.',
+                                'give the message with -m TEXT, --body-file PATH, or on stdin.'))
+    return text
+
+
+def read_body(ns, stdin, env):
+    if ns.body_file is not None:
+        data = _read_body_file(ns.body_file, env)
+    elif ns.message is not None:
+        data = ns.message
+    elif _piped(stdin):
+        data = _read_stdin(stdin)
+    else:
+        data = ''
+    return _check_body(data)
+
+
+def build_request(ns, stdin, env):
+    """(op, args) for the parsed command; raises _Refusal for bad input."""
+    op = ns.command
+    ref = {'ref': ns.ref} if getattr(ns, 'ref', None) else {}
+    app = {'app': ns.app} if getattr(ns, 'app', None) else {}
+    if op == 'suggest':
+        return op, {'query': ' '.join(ns.query).strip(), **app}
+    if op == 'find':
+        query = ' '.join(ns.query).strip() or None
+        if ns.all and not query:
+            raise _Refusal(_refused('usage', 'find --all needs a QUERY.',
+                                    'run spark-agent-relay find with no options, or spark-agent-relay find WORDS --all.'))
+        return op, {'query': query, 'all': ns.all, **app}
+    if getattr(ns, 'more', False):
+        ref['more'] = True
+    if getattr(ns, 'new', False):
+        ref['new'] = True
+    if op == 'pair':
+        return op, {'target': ns.target, 'body': read_body(ns, stdin, env), **ref}
+    if op == 'send':
+        return op, {'body': read_body(ns, stdin, env), **ref}
+    if op == 'receive':
+        return op, {'ack': ns.ack, **ref}
+    if op == 'end':
+        return op, {'reason': ns.reason, **ref}
+    if op == 'admin':
+        return op, {'action': ns.action, 'pair': getattr(ns, 'pair', None)}
+    return op, ref
+
+
+# ---------------------------------------------------------------- talking to the relay
+
+def _open_unix(path, timeout):
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        sock.settimeout(timeout)
+        sock.connect(path)
+    except BaseException:
+        sock.close()
+        raise
+    return sock
+
+
+class UnixHTTPConnection(http.client.HTTPConnection):
+    """HTTP/1.1 over an AF_UNIX stream socket."""
+
+    def __init__(self, path, timeout=CONNECT_TIMEOUT_S):
+        super().__init__('localhost', timeout=timeout)
+        self.unix_path = path
+
+    def connect(self):
+        self.sock = _open_unix(self.unix_path, self.timeout)
+
+
+class _NotConnected(Exception):
+    """The connect failed: not a single byte of the request was sent."""
+
+    def __init__(self, err):
+        super().__init__(err)
+        self.err = err
+
+
+class _Lost(Exception):
+    """Connected, but no well-formed answer: the request may have been carried out."""
+
+
+def _valid(answer):
+    return (isinstance(answer, dict) and isinstance(answer.get('exit'), int)
+            and not isinstance(answer['exit'], bool) and 0 <= answer['exit'] <= 255
+            and isinstance(answer.get('text'), str))
+
+
+def exchange(path, method, url, payload=None, timeout=None):
+    """One HTTP request; raises _NotConnected (nothing sent) or _Lost (maybe sent)."""
+    conn = UnixHTTPConnection(path)
+    try:
+        try:
+            conn.connect()
+        except OSError as e:
+            raise _NotConnected(e) from None
+        try:
+            conn.sock.settimeout(RESPONSE_TIMEOUT_S if timeout is None else timeout)
+            body = None if payload is None else json.dumps(payload, ensure_ascii=False).encode('utf-8')
+            conn.request(method, url, body=body,
+                         headers={'Content-Type': 'application/json'} if body is not None else {})
+            response = conn.getresponse()
+            raw = response.read()
+        except (OSError, http.client.HTTPException) as e:
+            raise _Lost(str(e) or type(e).__name__) from None
+        if response.status != 200:
+            raise _Lost(f'HTTP {response.status}')
+        try:
+            answer = json.loads(raw)
+        except ValueError:
+            raise _Lost('the answer was not JSON') from None
+        if not _valid(answer):
+            raise _Lost('the answer had the wrong shape')
+        return answer
+    finally:
+        conn.close()
+
+
+def ping(path):
+    try:
+        return exchange(path, 'GET', '/v1/ping', timeout=PING_TIMEOUT_S).get('result') == 'pong'
+    except (_NotConnected, _Lost):
+        return False
+
+
+def _errname(err):
+    return errno.errorcode.get(err.errno, str(err))
+
+
+def _sandboxed(env):
+    return any(key.startswith('CODEX_SANDBOX') for key in env)
+
+
+def _start_refusal(err, env):
+    """Why the relay must not be auto-started after this connect error (None: start it)."""
+    if err.errno in (errno.EPERM, errno.EACCES):
+        return _result(EXIT_NOT_ALLOWED, 'not_allowed',
+                       'This process may not connect to Spark Agent Relay (permission denied). From a Codex task '
+                       'this means its sandbox is not full access.\n'
+                       'NEXT: ask the user to switch this task to full access.')
+    if err.errno not in (errno.ENOENT, errno.ECONNREFUSED):
+        return _result(EXIT_UNAVAILABLE, 'unavailable',
+                       f'Spark Agent Relay is not answering ({_errname(err)}).\n'
+                       'NEXT: tell the user Spark Agent Relay is not answering and ask them to restart it.')
+    if _sandboxed(env):
+        return _result(EXIT_NOT_ALLOWED, 'sandboxed',
+                       'Spark Agent Relay is not reachable, and this Codex task runs in a sandbox, so it must not '
+                       'start the relay itself (a relay started inside a sandbox cannot work).\n'
+                       'NEXT: ask the user to switch this task to full access, or to start Spark Agent Relay from its '
+                       'desktop shortcut.')
+    return None
+
+
+def systemd_run_argv(env):
+    """Start relayd in its own systemd user unit, outside every agent app and sandbox."""
+    here = os.path.dirname(os.path.realpath(__file__))
+    return ['systemd-run', '--user', f'--unit={SYSTEMD_UNIT}', '--collect', '--quiet',
+            f'--setenv=HOME={home_dir(env)}', f'--setenv=PATH={DAEMON_PATH}',
+            f'--setenv=XDG_RUNTIME_DIR={runtime_dir(env)}', f'--working-directory={here}',
+            '/usr/bin/python3', '-m', 'spark_agent_relay.daemon']
+
+
+def spawn_env(env):
+    """systemd-run itself gets only what it needs to reach the user manager."""
+    keep = {'PATH': DAEMON_PATH, 'HOME': home_dir(env), 'XDG_RUNTIME_DIR': runtime_dir(env)}
+    if env.get('DBUS_SESSION_BUS_ADDRESS'):
+        keep['DBUS_SESSION_BUS_ADDRESS'] = env['DBUS_SESSION_BUS_ADDRESS']
+    return keep
+
+
+def _run(argv, env):
+    return subprocess.run(argv, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                          timeout=SPAWN_TIMEOUT_S)
+
+
+def wait_for_relay(path, sleep, clock):
+    deadline = clock() + START_WAIT_S
+    while True:
+        if ping(path):
+            return True
+        if clock() >= deadline:
+            return False
+        sleep(PING_STEP_S)
+
+
+def autostart(path, env, runner, sleep, clock):
+    """Start relayd and wait for it; returns None when it answers, else the failure result."""
+    try:
+        done = runner(systemd_run_argv(env), spawn_env(env))
+        code, said = done.returncode, f'{done.stdout or ""}{done.stderr or ""}'
+    except (OSError, subprocess.SubprocessError) as e:
+        code, said = None, str(e)
+    exists = code != 0 and ('already loaded' in said or 'already exists' in said)
+    if code != 0 and not exists:
+        reason = (said.strip().splitlines() or ['systemd-run failed'])[0][:200]
+        return _result(EXIT_UNAVAILABLE, 'unavailable',
+                       f'Spark Agent Relay is not running and could not be started ({reason}).\n'
+                       'NEXT: tell the user Spark Agent Relay is down and ask them to start it from the Spark Agent Relay '
+                       'desktop shortcut.')
+    if wait_for_relay(path, sleep, clock):
+        return None
+    what = 'is already running but does not answer' if exists else \
+        f'was started but did not answer within {START_WAIT_S:.0f} s'
+    return _result(EXIT_UNAVAILABLE, 'hung',
+                   f'Spark Agent Relay {what}: relay hung — ask the user to restart Spark Agent Relay.\n'
+                   'NEXT: tell the user "relay hung — ask the user to restart Spark Agent Relay"; do not retry.')
+
+
+def _lost(req_id, why, read_only):
+    if read_only:
+        return _result(EXIT_UNAVAILABLE, 'unavailable', f'Spark Agent Relay dropped the connection ({why}).\n'
+                       'NEXT: run the command once more; if it fails again, tell the user Spark Agent Relay is not '
+                       'answering.', req_id=req_id)
+    return _result(EXIT_UNCERTAIN, 'uncertain',
+                   f'The connection to Spark Agent Relay broke after the request was sent ({why}), so it may or may '
+                   f'not have been carried out. Request id: {req_id}\n'
+                   'NEXT: do NOT run it again. Check once with spark-agent-relay status; if Spark Agent Relay is down, tell '
+                   'the user and give them the request id.', req_id=req_id)
+
+
+def call(op, args, *, path, env, runner, sleep, clock):
+    """Send one request. Auto-start happens only when the connect failed before any byte was sent."""
+    req_id = str(uuid.uuid4())
+    payload = {'req_id': req_id, 'args': args}
+    read_only = (op in READ_ONLY_OPS or (op == 'admin' and args.get('action') == 'list')
+                 or (op == 'receive' and args.get('ref') and args.get('ack') is None))
+    try:
+        return exchange(path, 'POST', f'/v1/{op}', payload)
+    except _Lost as e:
+        return _lost(req_id, e, read_only)
+    except _NotConnected as e:
+        failure = _start_refusal(e.err, env) or autostart(path, env, runner, sleep, clock)
+    if failure:
+        return failure
+    try:
+        return exchange(path, 'POST', f'/v1/{op}', payload)
+    except _Lost as e:
+        return _lost(req_id, e, read_only)
+    except _NotConnected as e:
+        return _result(EXIT_UNAVAILABLE, 'unavailable',
+                       f'Spark Agent Relay started but refused the request ({_errname(e.err)}); nothing was sent.\n'
+                       'NEXT: run the command once more; if it fails again, tell the user Spark Agent Relay is not '
+                       'answering.')
+
+
+# ---------------------------------------------------------------- entry point
+
+def emit(out, answer, as_json):
+    if as_json:
+        out.write(json.dumps(answer, ensure_ascii=False) + '\n')
+    else:
+        text = answer.get('text') or ''
+        out.write(text if text.endswith('\n') else text + '\n')
+    out.flush()
+    return answer['exit']
+
+
+def main(argv=None, *, stdin=None, stdout=None, env=None, runner=None, sleep=None, clock=None,
+         socket_path=None):
+    """Run one spark-agent-relay command and return its exit code. Every dependency is injectable."""
+    argv = sys.argv[1:] if argv is None else list(argv)
+    out = sys.stdout if stdout is None else stdout
+    stdin = sys.stdin if stdin is None else stdin
+    env = os.environ if env is None else env
+    try:
+        ns = build_parser(out).parse_args(argv)
+    except _Done as done:
+        return done.code
+    except _Usage as usage:
+        return emit(out, _result(EXIT_RULES, 'usage', str(usage)), '--json' in argv)
+    try:
+        op, args = build_request(ns, stdin, env)
+    except _Refusal as refusal:
+        return emit(out, refusal.result, ns.json)
+    answer = call(op, args, path=socket_path or api_socket(env), env=env, runner=runner or _run,
+                  sleep=sleep or time.sleep, clock=clock or time.monotonic)
+    return emit(out, answer, ns.json)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -15,7 +15,7 @@ from unittest import mock
 
 from gates import g2_claude_accept_probe as g2
 from gates.common import GateFailed
-from spark_session_relay.config import RECEIPT_WAIT_S
+from spark_agent_relay.config import RECEIPT_WAIT_S
 from tests.fakes import add_claude_session, append_transcript_row, make_file, test_paths, transcript_file
 
 FAKE_ENGINE = Path(__file__).with_name('fake_claude_engine.py')
@@ -296,7 +296,7 @@ class DesktopMode(TempTree):
         self.assertEqual(set(frame), {'type', 'message', 'msg_id', 'uuid', 'session_id', 'from', 'priority'})
         self.assertTrue(is_uuid4(frame['msg_id']) and is_uuid4(frame['uuid']))
         self.assertEqual(frame['session_id'], info['session_id'])
-        self.assertTrue(frame['from'].startswith(f'uds:{self.paths.cc_socks_dir}/spark-session-relay-g2-'))
+        self.assertTrue(frame['from'].startswith(f'uds:{self.paths.cc_socks_dir}/spark-agent-relay-g2-'))
         self.assertEqual(frame['priority'], 'next')
         self.assertEqual(frame['message']['content'], g2.DESKTOP_TEXT)
         view = rec['frame']
@@ -308,7 +308,7 @@ class DesktopMode(TempTree):
         self.assertIn("(the relay would report delivered); reply: 'G2 OK', tools: []", rec['summary'][0])
         self.assertEqual(rec['model_visible']['source'], 'rendered')
         self.assertTrue(rec['model_visible']['text'].startswith(
-            'Another Claude session sent a message:\n[Spark Session Relay]'))
+            'Another Claude session sent a message:\n[Spark Agent Relay]'))
         text_file = self.saved().with_name(self.saved().stem + '-model-visible.txt')
         self.assertEqual(text_file.read_text(), rec['model_visible']['text'])
         self.assertTrue(self.saved().name.startswith('g2-desktop-'))
@@ -394,12 +394,12 @@ class Helpers(TempTree):
 
     def test_gate_texts(self):
         text = g2.gate_text('frame 1', 'PONG1')
-        self.assertTrue(text.startswith('[Spark Session Relay] gate G2 test (frame 1).'))
+        self.assertTrue(text.startswith('[Spark Agent Relay] gate G2 test (frame 1).'))
         self.assertIn('single word PONG1', text)
         self.assertIn('G2 OK', g2.DESKTOP_TEXT)
         for text in (text, g2.DESKTOP_TEXT):
-            # Not a relay title line, so the spark-session-relay skill in the scratch session does not answer it as one.
-            self.assertFalse(text.lower().startswith('from spark session relay'))
+            # Not a relay title line, so the spark-agent-relay skill in the scratch session does not answer it as one.
+            self.assertFalse(text.lower().startswith('from spark agent relay'))
 
     def test_receipt_view_maps_refused_checks_sender_and_times_it(self):
         target = g2.Target(42, None, Path('/s/42.sock'), 'sid', lambda: 'idle')

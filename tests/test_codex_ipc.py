@@ -7,7 +7,7 @@ import tempfile
 import time
 import unittest
 
-from spark_session_relay.codex.ipc import (VERSIONS, CodexIPCClient, IPCError, IPCErrorReply, IPCNotSent,
+from spark_agent_relay.codex.ipc import (VERSIONS, CodexIPCClient, IPCError, IPCErrorReply, IPCNotSent,
                                is_busy_error)
 from tests.fakes import CODEX_OWNER_ID, CODEX_SNAPSHOT_KEYS, FakeCodexDesktop, bind_socket, make_file, test_paths
 
@@ -111,7 +111,7 @@ class Handshake(IPCTestCase):
         self.assertEqual(self.client.client_id, 'client-1')
         init = self.desktop.sent('initialize')
         self.assertEqual(len(init), 1)
-        self.assertEqual(init[0]['params'], {'clientType': 'spark-session-relay'})
+        self.assertEqual(init[0]['params'], {'clientType': 'spark-agent-relay'})
         self.assertEqual(init[0]['version'], 0)
         await self.client.owner(T1)
         request = self.desktop.sent('thread-owner-discovery')[0]
@@ -254,7 +254,7 @@ class Snapshot(IPCTestCase):
 
     async def test_wrong_broadcast_version_is_protocol_warning(self):
         self.desktop.snapshot_mode = 'version'
-        with self.assertRaises(IPCError) as caught, self.assertLogs('spark_session_relay.codex.ipc', 'WARNING'):
+        with self.assertRaises(IPCError) as caught, self.assertLogs('spark_agent_relay.codex.ipc', 'WARNING'):
             await self.client.snapshot(T1, CODEX_OWNER_ID)
         self.assertIn('version', str(caught.exception))
         self.assertIn('12', self.client.protocol_warning)

@@ -1,6 +1,14 @@
-# Spark Session Relay release notes
+# Spark Agent Relay release notes
 
-## 3.3.1 · Public release candidate
+## 3.4.0 · Renamed to Spark Agent Relay
+
+The project was called Spark Session Relay up to 3.3.1. Behavior is unchanged.
+
+- The command is now `spark-agent-relay`, the skill is `spark-agent-relay` and the Python module is `spark_agent_relay`. Environment variables start with `SPARK_AGENT_RELAY_`.
+- Messages now begin with “From Spark Agent Relay [”. Update the rule in each app’s persistent instructions.
+- The service, launcher, Antigravity helper, state folder and shared folder use the new name. Links and history from the earlier name are not carried over. See [moving from Spark Session Relay](README.md#moving-from-spark-session-relay).
+
+## 3.3.1 · Public release candidate (as Spark Session Relay)
 
 Pair existing Claude Desktop Code, Codex Desktop and Antigravity Desktop conversations on one Linux workstation. Each team can include one session from each app. Each direct link has its own messages, reply references and shared folder.
 

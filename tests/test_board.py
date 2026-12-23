@@ -1,4 +1,4 @@
-"""Tests for the read-only status board (spark_session_relay/board.py + static page)."""
+"""Tests for the read-only status board (spark_agent_relay/board.py + static page)."""
 import asyncio
 import json
 import logging
@@ -12,7 +12,7 @@ from pathlib import Path
 
 from aiohttp.test_utils import TestClient, TestServer
 
-from spark_session_relay.board import STATIC_DIR, BoardEvents, build_board_app
+from spark_agent_relay.board import STATIC_DIR, BoardEvents, build_board_app
 
 HOST = {'Host': '127.0.0.1:7789'}
 ROUTES = ('/', '/board.js', '/status.json', '/events')
@@ -169,7 +169,7 @@ class RouteTests(BoardTestCase):
         def broken():
             raise ValueError('PLANTED message body')
         await self.start(snapshot_fn=broken)
-        with self.assertLogs('spark_session_relay.board', 'ERROR') as logs:
+        with self.assertLogs('spark_agent_relay.board', 'ERROR') as logs:
             resp = await self.client.get('/status.json', headers=HOST)
         self.assertEqual(resp.status, 503)
         self.assertNotIn('PLANTED', await resp.text())
@@ -178,7 +178,7 @@ class RouteTests(BoardTestCase):
 
     async def test_unserialisable_snapshot_gives_503(self):
         await self.start(snapshot_fn=lambda: {'relay': object()})
-        with self.assertLogs('spark_session_relay.board', 'ERROR'):
+        with self.assertLogs('spark_agent_relay.board', 'ERROR'):
             resp = await self.client.get('/status.json', headers=HOST)
         self.assertEqual(resp.status, 503)
 
@@ -387,7 +387,7 @@ class EventStreamTests(BoardTestCase):
         resp = await self.client.get('/events', headers=HOST)
         await next_data(resp)
         state['fail'] = True
-        with self.assertLogs('spark_session_relay.board', 'ERROR'):
+        with self.assertLogs('spark_agent_relay.board', 'ERROR'):
             self.events.publish()
             block = await next_block(resp)
         self.assertTrue(block.startswith(':'))
@@ -401,7 +401,7 @@ class EventStreamTests(BoardTestCase):
         def broken():
             raise RuntimeError('PLANTED')
         await self.start(BoardEvents(coalesce_s=0, heartbeat_s=0.05), snapshot_fn=broken)
-        with self.assertLogs('spark_session_relay.board', 'ERROR') as logs:
+        with self.assertLogs('spark_agent_relay.board', 'ERROR') as logs:
             resp = await self.client.get('/events', headers=HOST)
             await next_block(resp)                       # retry line
             for _ in range(4):
@@ -485,8 +485,8 @@ class StaticPageTests(unittest.TestCase):
         self.assertNotRegex(self.html, r'<(?:a|details|summary)\b|contenteditable|tabindex')
         self.assertNotRegex(self.js, r'''el\(['"](?:button|form|input|textarea|select|a|details)['"]''')
         for source in (self.html, self.js):
-            self.assertNotIn('spark-session-relay admin', source)
-            self.assertNotIn('spark-session-relay receive', source)
+            self.assertNotIn('spark-agent-relay admin', source)
+            self.assertNotIn('spark-agent-relay receive', source)
 
     def test_page_supports_light_and_dark(self):
         self.assertIn('@media (prefers-color-scheme: dark)', self.html)
@@ -606,7 +606,7 @@ class BoardScriptRenderTests(unittest.TestCase):
                          r'ClaudeLogin review7f3a10 minCodexFix login bug'
                          r'.*ClaudeDocs cleanup19bc[0-9]+ daysCodexRelease notes')
         self.assertEqual(self.section(out, 'count'), 'count: 2')
-        self.assertIn('title: Spark Session Relay · 2 connections', out['text'])
+        self.assertIn('title: Spark Agent Relay · 2 connections', out['text'])
         for word in ('Asking a question', 'Spare task', 'Unpaired desktop chat', 'On screen',
                      'user setting', '3.0.0', '26.1007.1'):
             self.assertNotIn(word, out['text'])
@@ -640,17 +640,17 @@ class BoardScriptRenderTests(unittest.TestCase):
         row = self.section(out, 'pairs')
         self.assertIn('CodexWorkfaaaAntigravityCheck', row)
         self.assertNotIn('Claude', row)
-        self.assertIn('title: Spark Session Relay · 1 connection', out['text'])
+        self.assertIn('title: Spark Agent Relay · 1 connection', out['text'])
 
     def test_alert_keeps_reference_without_recovery_command(self):
         snap = sample_snapshot()
         snap['pairs'][0].update(antigravity='Checks', waiting_for=['antigravity'],
                                 attention='Antigravity has not collected 7f3a#1. Check for a prompt '
-                                          'or ask that session to run ~/.local/bin/spark-session-relay receive --ref 7f3a#1')
+                                          'or ask that session to run ~/.local/bin/spark-agent-relay receive --ref 7f3a#1')
         del snap['pairs'][0]['claude']
         view = self.section(self.run_board(snap), 'pairs')
         self.assertIn('Antigravity has not collected 7f3a#1', view)
-        self.assertNotIn('spark-session-relay receive', view)
+        self.assertNotIn('spark-agent-relay receive', view)
         self.assertNotIn('Awaiting reply', view)
 
     def test_never_renders_fields_outside_the_schema(self):
@@ -683,12 +683,12 @@ class BoardScriptRenderTests(unittest.TestCase):
         self.assertEqual(out['link'], 'Paused')
         self.assertFalse(out['hidden']['pairs'])
         self.assertIn('Delivery is paused.', out['text'])
-        snap['relay']['degraded'] = 'corrupt journal. Run spark-session-relay admin resume'
+        snap['relay']['degraded'] = 'corrupt journal. Run spark-agent-relay admin resume'
         out = self.run_board(snap)
         self.assertTrue(out['hidden']['pairs'])
         self.assertTrue(out['hidden']['apps'])
-        self.assertNotIn('spark-session-relay admin', out['text'])
-        self.assertIn('title: Spark Session Relay · Degraded', out['text'])
+        self.assertNotIn('spark-agent-relay admin', out['text'])
+        self.assertIn('title: Spark Agent Relay · Degraded', out['text'])
 
     def test_closed_inbox_and_disconnected_apps(self):
         snap = sample_snapshot()
@@ -718,7 +718,7 @@ class BoardScriptRenderTests(unittest.TestCase):
     def test_empty_snapshot_shows_one_empty_state(self):
         out = self.run_board({'pairs': []})
         self.assertIn('No active connections', out['text'])
-        self.assertIn('title: Spark Session Relay · 0 connections', out['text'])
+        self.assertIn('title: Spark Agent Relay · 0 connections', out['text'])
 
     def test_late_fallback_response_does_not_resurrect_ended_links(self):
         out = self.run_board(sample_snapshot(), scenario='late')

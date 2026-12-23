@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from spark_session_relay.claude.discovery import ClaudeDiscovery
-from spark_session_relay.procfs import Proc
+from spark_agent_relay.claude.discovery import ClaudeDiscovery
+from spark_agent_relay.procfs import Proc
 from tests.fakes import add_claude_session, make_file, set_proc_cmdline, test_paths, write_proc
 
 POLICY_MARKER = 'SYNTHETIC_POLICY_MARKER'
@@ -303,7 +303,7 @@ class SecrecyTest(PolicyBase):
                 records.append(record.getMessage() + repr(record.args))
 
         handler = Grab(level=logging.DEBUG)
-        logger = logging.getLogger('spark_session_relay')
+        logger = logging.getLogger('spark_agent_relay')
         old_level = logger.level
         logger.addHandler(handler)
         logger.setLevel(logging.DEBUG)

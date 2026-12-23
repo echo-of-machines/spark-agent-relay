@@ -1,8 +1,8 @@
-"""Tests for spark_session_relay.texts: every result text is short, ends with one NEXT line."""
+"""Tests for spark_agent_relay.texts: every result text is short, ends with one NEXT line."""
 import unittest
 
-from spark_session_relay import texts
-from spark_session_relay.model import MsgState, Side
+from spark_agent_relay import texts
+from spark_agent_relay.model import MsgState, Side
 from tests.fakes import claude_session, codex_task, new_message, new_pair
 
 CLAUDE, CODEX = Side.CLAUDE, Side.CODEX
@@ -45,7 +45,7 @@ def every_text():
         'already_ended': texts.already_ended(ended_pair(), CLAUDE),
         'nothing_to_end': texts.nothing_to_end(),
         'whoami_none': texts.whoami(CLAUDE, 'Me', None, False, None),
-        'whoami_live': texts.whoami(CLAUDE, 'Me', pair, True, '/tmp/spark-session-relay/x/'),
+        'whoami_live': texts.whoami(CLAUDE, 'Me', pair, True, '/tmp/spark-agent-relay/x/'),
         'whoami_ended': texts.whoami(CLAUDE, 'Me', ended_pair(), False, None),
         'no_pair': texts.no_pair(),
         'status': texts.status(pair, CLAUDE, message(pair, CLAUDE, 2, S.QUEUED)),
@@ -83,9 +83,9 @@ class TextTests(unittest.TestCase):
     def test_instructions_use_the_executable_name(self):
         for name, text in every_text().items():
             with self.subTest(name):
-                self.assertNotRegex(text, r'\bspark_session_relay\s+[a-z]')
+                self.assertNotRegex(text, r'\bspark_agent_relay\s+[a-z]')
         for name in ('target_too_short', 'target_ambiguous', 'codex_sandboxed'):
-            self.assertIn('spark-session-relay find', every_text()[name])
+            self.assertIn('spark-agent-relay find', every_text()[name])
 
     def test_results_are_short(self):
         for name, text in every_text().items():
@@ -131,18 +131,18 @@ class TextTests(unittest.TestCase):
         self.assertIn('ended by your partner: «we agreed»', texts.already_ended(ended_pair(), CLAUDE))
         self.assertIn('ended by you: we agreed', texts.already_ended(ended_pair(), CODEX))
         self.assertIn('ended by the user)', texts.already_ended(ended_pair('user', ''), CODEX))
-        self.assertIn('ended by Spark Session Relay: the other session was archived',
+        self.assertIn('ended by Spark Agent Relay: the other session was archived',
                       texts.already_ended(ended_pair('relay', 'the other session was archived'), CODEX))
         self.assertIn('ended by the Codex task: «we agreed»', texts.admin_already_ended(ended_pair()))
 
     def test_whoami_and_status(self):
         t = every_text()
         self.assertEqual(t['whoami_none'], 'You are Claude session "Me". You are not in a pair.\n'
-                                           'NEXT: run spark-session-relay find to choose a partner.')
+                                           'NEXT: run spark-agent-relay find to choose a partner.')
         self.assertEqual(t['whoami_live'].splitlines()[:3], [
             'You are Claude session "Me". Partner: Codex task "Codex task" (pair 7f3a, started by you).',
-            'Large content goes in a file under /tmp/spark-session-relay/x/; send its path.',
-            'Note: The user has paused Spark Session Relay.'])
+            'Large content goes in a file under /tmp/spark-agent-relay/x/; send its path.',
+            'Note: The user has paused Spark Agent Relay.'])
         self.assertIn('Your last pair 7f3a with Codex task "Codex task" has ended (ended by your partner: '
                       '«we agreed»).', t['whoami_ended'])
         self.assertEqual(t['status'], 'Partner: Codex task "Codex task" (pair 7f3a).\n'
@@ -187,7 +187,7 @@ class FindTextTests(unittest.TestCase):
         text = every_text()['find']
         self.assertEqual(text.splitlines()[-1],
                          'NEXT: if the user named one in this request and exactly one matches, pair with it '
-                         '(spark-session-relay pair ID, first message on stdin); otherwise show the user these candidates (title, '
+                         '(spark-agent-relay pair ID, first message on stdin); otherwise show the user these candidates (title, '
                          'folder) and let them choose, even if only one is listed or you talked to it before; if none '
                          'fits, suggest they open a new Codex task for this.')
 
@@ -201,7 +201,7 @@ class FindTextTests(unittest.TestCase):
         self.assertIn('No Codex task is reachable right now.', t['find_none_codex'])
         self.assertTrue(t['find_none_codex'].endswith(
             'NEXT: tell the user nothing fits and suggest they open a new Codex task in the Codex app, saying which '
-            'folder to use and what to ask it (spark-session-relay find QUERY --all also lists closed ones they can reopen).'))
+            'folder to use and what to ask it (spark-agent-relay find QUERY --all also lists closed ones they can reopen).'))
         self.assertIn('a new Claude session in Claude Desktop', t['find_none_claude'])
         self.assertIn('Closed (The user must open one before you can pair):\n- closed', t['find_none_claude'])
 
@@ -211,11 +211,11 @@ class AdminTextTests(unittest.TestCase):
         pair = new_pair(PAIR_ID, created_at=1000.0)
         self.assertEqual(texts.admin_pair_row(pair, 1000.0 + 7200),
                          '7f3a · Claude "Claude task" ↔ Codex "Codex task" · started by Claude · 2 h ago')
-        self.assertTrue(texts.admin_list([], True).startswith('Spark Session Relay is PAUSED'))
+        self.assertTrue(texts.admin_list([], True).startswith('Spark Agent Relay is PAUSED'))
         self.assertIn("the user's commands", every_text()['admin_list_agent'])
 
     def test_agents_are_told_admin_is_users(self):
-        self.assertIn("spark-session-relay admin is the user's off switch", every_text()['admin_refused_agent'])
+        self.assertIn("spark-agent-relay admin is the user's off switch", every_text()['admin_refused_agent'])
 
 
 if __name__ == '__main__':
