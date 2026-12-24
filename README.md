@@ -4,6 +4,18 @@
 </h1>
 
 <p align="center">
+  <b>English</b> ·
+  <a href="docs/i18n/README.zh-TW.md">繁體中文</a> ·
+  <a href="docs/i18n/README.zh-CN.md">简体中文</a> ·
+  <a href="docs/i18n/README.ja.md">日本語</a> ·
+  <a href="docs/i18n/README.ko.md">한국어</a> ·
+  <a href="docs/i18n/README.es.md">Español</a> ·
+  <a href="docs/i18n/README.de.md">Deutsch</a> ·
+  <a href="docs/i18n/README.fr.md">Français</a> ·
+  <a href="docs/i18n/README.pt-BR.md">Português</a>
+</p>
+
+<p align="center">
   <b>Let your Claude, Codex and Antigravity sessions ask each other for help.</b><br>
   One Linux desktop. The apps you already have open. You choose who talks to whom.
 </p>
