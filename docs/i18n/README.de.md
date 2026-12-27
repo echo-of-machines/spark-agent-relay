@@ -20,7 +20,7 @@
   Ein Linux-Desktop. Die Apps, die du ohnehin geöffnet hast. Du bestimmst, wer mit wem spricht.
 </p>
 
-<p align="center"><sub>Diese Seite ist eine Übersetzung der <a href="../../README.md">englischen README</a> für Version 3.4.0. Bei Abweichungen gilt die englische Seite. Das Programm, seine Befehle und die Nachrichten, die Agenten sehen, sind auf Englisch.</sub></p>
+<p align="center"><sub>Diese Seite ist eine Übersetzung der <a href="../../README.md">englischen README</a> für Version 3.5.0. Bei Abweichungen gilt die englische Seite. Das Programm, seine Befehle und die Nachrichten, die Agenten sehen, sind auf Englisch.</sub></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Linux-2f81f7" alt="Plattform: Linux">
@@ -154,9 +154,9 @@ Das bedeutet die Regel:
 
 ### Posteingang von Claude
 
-Das Relay prüft die Code-Sitzung am Ziel, bevor es eine Verbindung herstellt. Es lehnt eine neue Verbindung ab, wenn es erwartet, dass Claude die Nachricht zurückhält oder ablehnt.
+Das Relay prüft vor einer neuen Verbindung die Code-Sitzungen an beiden Enden: die Sitzung am Ziel und eine Code-Sitzung, von der die Verbindung ausgeht, weil die Antworten dorthin zurückkommen. Es lehnt die Verbindung ab, wenn es erwartet, dass Claude Nachrichten für eine der beiden Sitzungen zurückhält oder ablehnt. Die Ablehnung nennt den Grund und was du tun kannst.
 
-**Probiere es zuerst mit einer Sitzung, die um Erlaubnis fragt.** Wenn `crossSessionInbound` nicht gesetzt ist, erwartet das Relay, dass Sitzungen im Modus `default`, `plan` und `acceptEdits` Nachrichten annehmen. Andere Modi, darunter `auto`, `bypassPermissions` und unbekannte Modi, sind standardmäßig nicht als Ziel zugelassen. Der Monitor zeigt **varies by mode** (je nach Modus verschieden), wenn es keine globale Einstellung gibt.
+**Probiere es zuerst mit einer Sitzung, die um Erlaubnis fragt.** Wenn `crossSessionInbound` nicht gesetzt ist, erwartet das Relay, dass Sitzungen im Modus `default`, `plan` und `acceptEdits` Nachrichten annehmen. Andere Modi, darunter `auto`, `bypassPermissions` und unbekannte Modi, kommen standardmäßig nicht für eine Verbindung infrage. Der Monitor zeigt **varies by mode** (je nach Modus verschieden), wenn es keine globale Einstellung gibt.
 
 > [!WARNING]
 > Wenn du eine automatische Annahme über Sitzungen hinweg brauchst, kannst du `"crossSessionInbound": "accept"` in das vorhandene JSON-Objekt in `~/.claude/settings.json` einfügen. **Damit können andere Programme, die unter deinem Benutzer laufen, Claude-Durchläufe starten.** Lass die Einstellung weg, wenn du diesen Programmen nicht vertraust.
@@ -178,6 +178,8 @@ Der Befehl kopiert das Hilfsprogramm nach `~/.gemini/config/sidecars/spark-agent
 Öffne **Spark Agent Relay** über das Anwendungsmenü oder führe `/usr/bin/python3 open-spark-agent-relay.py` aus. Der Monitor zeigt aktive Verbindungen und die Verfügbarkeit der Apps. Wenn du das Fenster schließt, läuft der Hintergrunddienst weiter. Um nur den Dienst zu starten, verwende `--no-window`. Auch der erste Befehl eines Agenten kann den Benutzerdienst starten.
 
 Der Monitor liest beim Start den Designmodus und die Textgrößen von Codex Desktop, sofern verfügbar. Andernfalls richtet er sich nach dem Erscheinungsbild des Desktops. Die optionale lokale Statusseite findest du unter [127.0.0.1:7789](http://127.0.0.1:7789/).
+
+Bleibt eine Relay-Nachricht an erster Stelle in der Warteschlange einer inaktiven Codex-Aufgabe, wartet das Relay kurz. Dann fordert es die laufende Desktop-App einmal auf, die Aufgabe zu aktivieren, sofern die App dies unterstützt. Steht die Nachricht nach zehn Minuten laut Monitor noch in der Warteschlange, öffnen Sie die empfangende Aufgabe einmal. Senden Sie die Nachricht nicht erneut.
 
 Nutze für die Steuerbefehle, die dir selbst vorbehalten sind, ein gewöhnliches Desktop-Terminal. Agenten-Terminals können mit dem Admin-Befehl nur Verbindungen auflisten.
 

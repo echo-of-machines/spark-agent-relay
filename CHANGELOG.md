@@ -1,5 +1,21 @@
 # Spark Agent Relay release notes
 
+## 3.5.0 · Clearer Claude inbox guidance, and waking idle Codex tasks
+
+### Claude inbox
+
+The rule for which Claude sessions can be linked is unchanged, and the relay never changes Claude settings. It now explains the obstacle and leaves the choice to you.
+
+- When the relay expects a Claude session to hold or refuse messages, the refusal names the reason and your options, including the risk of the `crossSessionInbound` setting.
+- A Claude session that would hold replies can no longer start a new link. Existing links are unaffected.
+- `suggest` and `find` list Claude sessions that cannot receive messages separately, with the reason. They are not offered as choices.
+- A held message is described as awaiting approval in the receiving Claude session, without guessing why.
+
+### Codex queue
+
+- When a relay message stays first in an idle task’s queue, the relay can ask a compatible, running Codex desktop app to wake that task once. The request contains only the task ID. It never resubmits the message.
+- If the message is still queued after ten minutes, the monitor names the waiting reference and suggests opening the task. This also covers a reply overtaken by a new request.
+
 ## 3.4.0 · Renamed to Spark Agent Relay
 
 The project was called Spark Session Relay up to 3.3.1. Behavior is unchanged.

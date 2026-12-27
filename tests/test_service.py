@@ -12,7 +12,7 @@ import unittest
 import uuid
 from unittest import mock
 
-from spark_agent_relay import envelope
+from spark_agent_relay import envelope, texts
 from spark_agent_relay.config import (BODY_MAX_BYTES, DUP_WINDOW_S, EXIT_NOT_ALLOWED, EXIT_NOT_DELIVERED, EXIT_OK, EXIT_RULES,
                             EXIT_UNAVAILABLE, EXIT_UNCERTAIN, READINESS_TIMEOUT_S, VERSION)
 from spark_agent_relay.dispatch import RESTARTED, Dispatcher
@@ -20,7 +20,7 @@ from spark_agent_relay.model import Caller, Delivery, Endpoint, MsgState, Pair, 
 from spark_agent_relay.service import CODEX_REFRESH_TICKS, GONE, RelayService, Result
 from spark_agent_relay.store import Store
 from tests.fakes import (FakeClaudeDiscovery, FakeClaudeTransport, FakeClock, FakeCodexTransport, claude_session,
-                         codex_task, new_message, saved_claude_session, test_paths)
+                         codex_task, inbox_policy, new_message, saved_claude_session, test_paths)
 
 CLAUDE, CODEX = Side.CLAUDE, Side.CODEX
 S = MsgState
@@ -231,12 +231,10 @@ class PairTests(ServiceCase):
         self.assertEqual(self.claude.sent[0][0], CLAUDE_ID)
 
     async def test_a_claude_session_whose_inbox_does_not_accept_is_refused_with_the_reason(self):
-        self.discovery.policies[CLAUDE_ID] = {'value': 'hold', 'source': 'default',
-                                              'reason': 'crossSessionInbound is not set'}
+        self.discovery.policies[CLAUDE_ID] = inbox_policy()
         result = await self.pair(self.from_codex, target=CLAUDE_ID, body=REPLY)
         self.assertEqual((result.exit, result.result), (EXIT_NOT_DELIVERED, 'inbox_closed'))
-        self.assertIn('cannot receive relay messages: crossSessionInbound is not set.', result.text)
-        self.assertIn('never change it yourself', result.text)
+        self.assertEqual(result.text, texts.claude_inbox_closed('Claude login work', inbox_policy()))
         self.assertEqual(self.store.pairs, {})
 
     async def test_a_closed_claude_session_is_unreachable(self):
@@ -607,7 +605,7 @@ class FindTests(ServiceCase):
             f'1. "Fix login bug" · id {CODEX_ID} · folder ~/work/app · ON SCREEN now · not paired',
             f'2. "Release notes" · id {CODEX_3} · folder ~/docs · not paired'])
         self.assertIn('if the user named one in this request and exactly one matches, pair with it', result.text.splitlines()[-1])
-        self.assertEqual(result.data, {'reachable': 2, 'closed': 0})
+        self.assertEqual(result.data, {'reachable': 2, 'closed': 0, 'blocked': 0})
 
     async def test_codex_lists_claude_sessions_with_who_they_are_paired_with(self):
         self.discovery.sessions.append(claude_session(CLAUDE_2, title='Docs work', cwd='/home/demo/docs', pid=4300))

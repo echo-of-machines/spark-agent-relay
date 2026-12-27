@@ -20,7 +20,7 @@
   Un seul bureau Linux. Les applications que vous avez déjà ouvertes. Vous choisissez qui parle à qui.
 </p>
 
-<p align="center"><sub>Cette page est une traduction du <a href="../../README.md">README anglais</a> pour la version 3.4.0. En cas de différence, c’est la page anglaise qui fait foi. Le programme, ses commandes et les messages que voient les agents sont en anglais.</sub></p>
+<p align="center"><sub>Cette page est une traduction du <a href="../../README.md">README anglais</a> pour la version 3.5.0. En cas de différence, c’est la page anglaise qui fait foi. Le programme, ses commandes et les messages que voient les agents sont en anglais.</sub></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Linux-2f81f7" alt="Plateforme : Linux">
@@ -154,9 +154,9 @@ Ensuite, [vérifiez que tout fonctionne](#vérifier-votre-installation).
 
 ### Boîte de réception de Claude
 
-Le relais vérifie la session Code cible avant l’association. Il refuse une nouvelle association s’il prévoit que Claude retiendra ou rejettera le message.
+Le relais vérifie les sessions Code aux deux extrémités avant une nouvelle association : la session cible et, si l’association est lancée depuis une session Code, cette session aussi, car les réponses lui reviennent. Il refuse s’il prévoit que Claude retiendra ou rejettera les messages destinés à l’une ou l’autre de ces sessions. Le refus indique la raison et ce que vous pouvez faire.
 
-**Essayez d’abord avec une session qui demande l’autorisation.** Lorsque `crossSessionInbound` n’est pas défini, le relais s’attend à ce que les sessions `default`, `plan` et `acceptEdits` acceptent les messages. Les autres modes, y compris `auto`, `bypassPermissions` et les modes inconnus, ne peuvent pas servir de cible par défaut. Le moniteur affiche **varies by mode** (« varie selon le mode ») en l’absence de réglage global.
+**Essayez d’abord avec une session qui demande l’autorisation.** Lorsque `crossSessionInbound` n’est pas défini, le relais s’attend à ce que les sessions `default`, `plan` et `acceptEdits` acceptent les messages. Par défaut, les autres modes, y compris `auto`, `bypassPermissions` et les modes inconnus, ne permettent pas l’association. Le moniteur affiche **varies by mode** (« varie selon le mode ») en l’absence de réglage global.
 
 > [!WARNING]
 > Si vous avez besoin d’une acceptation automatique dans toutes les sessions, vous pouvez intégrer `"crossSessionInbound": "accept"` à l’objet JSON existant dans `~/.claude/settings.json`. **Cela peut permettre à d’autres programmes exécutés sous votre compte utilisateur de déclencher des tours de Claude.** Laissez ce réglage non défini si vous ne faites pas confiance à ces programmes.
@@ -178,6 +178,8 @@ Cette commande copie le module auxiliaire dans `~/.gemini/config/sidecars/spark-
 Ouvrez **Spark Agent Relay** depuis le menu Applications ou exécutez `/usr/bin/python3 open-spark-agent-relay.py`. Le moniteur affiche les connexions actives et la disponibilité des applications. Fermer la fenêtre laisse le service d’arrière-plan en marche. Pour démarrer uniquement le service, utilisez `--no-window`. La première commande d’un agent peut aussi démarrer le service utilisateur.
 
 Au lancement, le moniteur lit le mode de thème et les tailles de texte de Codex Desktop lorsqu’ils sont disponibles. Sinon, il suit l’apparence du bureau. La page d’état locale facultative se trouve à l’adresse [127.0.0.1:7789](http://127.0.0.1:7789/).
+
+Si un message du relais reste en tête de la file d’une tâche Codex inactive, le relais attend un peu, puis demande une seule fois à l’application de bureau en cours d’exécution de réveiller la tâche si elle prend en charge cette fonction. Si le moniteur indique que le message est toujours en attente après dix minutes, ouvrez une fois la tâche destinataire. Ne renvoyez pas le message.
 
 Utilisez un terminal de bureau ordinaire pour les commandes réservées au propriétaire. Avec la commande admin, les terminaux des agents peuvent seulement répertorier les liaisons.
 

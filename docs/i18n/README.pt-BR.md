@@ -20,7 +20,7 @@
   Um único desktop Linux. Os aplicativos que você já tem abertos. Você escolhe quem fala com quem.
 </p>
 
-<p align="center"><sub>Esta página é uma tradução do <a href="../../README.md">README em inglês</a> da versão 3.4.0. Se houver diferenças, a página em inglês é a correta. O programa, seus comandos e as mensagens que os agentes veem estão em inglês.</sub></p>
+<p align="center"><sub>Esta página é uma tradução do <a href="../../README.md">README em inglês</a> da versão 3.5.0. Se houver diferenças, a página em inglês é a correta. O programa, seus comandos e as mensagens que os agentes veem estão em inglês.</sub></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Linux-2f81f7" alt="Plataforma: Linux">
@@ -154,9 +154,9 @@ Depois, [verifique se funciona](#verifique-sua-instalação).
 
 ### Caixa de entrada do Claude
 
-O relay verifica a sessão Code de destino antes de parear. Ele recusa um novo pareamento se prevê que o Claude vai reter ou rejeitar a mensagem.
+O relay verifica as sessões Code nas duas pontas antes de um novo pareamento: a de destino e, se o pareamento for iniciado por uma sessão Code, também essa sessão, porque as respostas voltam para ela. Ele recusa se prevê que o Claude vai reter ou rejeitar mensagens para qualquer uma das duas sessões. A recusa informa o motivo e o que você pode fazer.
 
-**Tente primeiro uma sessão que peça permissão.** Com `crossSessionInbound` não definido, o relay prevê que sessões `default`, `plan` e `acceptEdits` aceitem mensagens. Outros modos, incluindo `auto`, `bypassPermissions` e modos desconhecidos, não podem ser destinos por padrão. O monitor mostra **varies by mode** (varia conforme o modo) quando não há configuração global.
+**Tente primeiro uma sessão que peça permissão.** Com `crossSessionInbound` não definido, o relay prevê que sessões `default`, `plan` e `acceptEdits` aceitem mensagens. Por padrão, outros modos, incluindo `auto`, `bypassPermissions` e modos desconhecidos, não são elegíveis para pareamento. O monitor mostra **varies by mode** (varia conforme o modo) quando não há configuração global.
 
 > [!WARNING]
 > Se você precisa de aceitação automática entre sessões, pode incorporar `"crossSessionInbound": "accept"` ao objeto JSON existente em `~/.claude/settings.json`. **Isso pode permitir que outros programas executados com o seu usuário iniciem turnos do Claude.** Deixe essa opção sem definir se você não confia nesses programas.
@@ -178,6 +178,8 @@ Isso copia o auxiliar para `~/.gemini/config/sidecars/spark-agent-relay/` e ativ
 Abra **Spark Agent Relay** no menu de aplicativos ou execute `/usr/bin/python3 open-spark-agent-relay.py`. O monitor mostra as conexões ativas e a disponibilidade dos aplicativos. Fechar a janela deixa o serviço em segundo plano em execução. Para iniciar somente o serviço, use `--no-window`. O primeiro comando de um agente também pode iniciar o serviço de usuário.
 
 Ao abrir, o monitor lê o modo de tema e os tamanhos de texto do Codex Desktop, quando disponíveis. Caso contrário, ele segue a aparência do desktop. A página de status local opcional fica em [127.0.0.1:7789](http://127.0.0.1:7789/).
+
+Se uma mensagem do relay permanecer no início da fila de uma tarefa inativa do Codex, o relay aguarda um pouco e pede uma única vez ao aplicativo de desktop em execução que reative a tarefa, caso ele ofereça esse recurso. Se após dez minutos o monitor ainda mostrar a mensagem na fila, abra a tarefa de destino uma vez. Não reenvie a mensagem.
 
 Use um terminal comum do desktop para os controles do proprietário. Terminais de agentes só podem listar vínculos por meio do comando admin.
 

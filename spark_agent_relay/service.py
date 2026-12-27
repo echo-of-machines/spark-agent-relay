@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from spark_agent_relay import envelope, rules, suggest, texts
+from spark_agent_relay.codex import wake
 from spark_agent_relay.codex.transport import matches
 from spark_agent_relay.config import (CONFIRM_WINDOW_S, EXIT_NOT_ALLOWED, EXIT_NOT_DELIVERED, EXIT_OK, EXIT_RULES,
                             EXIT_UNAVAILABLE, EXIT_UNCERTAIN, READINESS_TIMEOUT_S, VERSION)
@@ -107,24 +108,47 @@ class _ClaudeSide:
 
     def check_reachable(self, session) -> None:
         """Live (resolve() only finds live sessions), and its inbox accepts relay messages."""
+        policy = self.blocked(session)
+        if policy:
+            raise RuleError('inbox_closed', EXIT_NOT_DELIVERED, texts.claude_inbox_closed(session.title, policy))
+
+    def blocked(self, session) -> dict | None:
+        """The inbox policy that keeps this session from receiving, or None when its inbox accepts. The one
+        eligibility decision for pairing, suggest and find."""
         policy = self.s.discovery.inbox_policy(session)
-        if policy.get('value') != 'accept':
-            raise RuleError('inbox_closed', EXIT_NOT_DELIVERED,
-                            texts.claude_inbox_closed(session.title, policy.get('reason', '')))
+        return None if policy.get('value') == 'accept' else policy
+
+    def caller_blocked(self, caller: Caller) -> dict | None:
+        """blocked() for the calling session itself; OSError or ValueError if it cannot be checked."""
+        session = self.s.discovery.session(caller.endpoint_id)
+        if session is None:
+            raise ValueError('the calling session is not live')
+        return self.blocked(session)
+
+    def check_caller(self, caller: Caller) -> None:
+        """A Claude session starting a new link must be able to receive the replies."""
+        try:
+            policy = self.caller_blocked(caller)
+        except (OSError, ValueError):
+            raise RuleError('unreachable', EXIT_NOT_DELIVERED, texts.caller_unverified()) from None
+        if policy:
+            raise RuleError('inbox_closed', EXIT_NOT_DELIVERED, texts.claude_inbox_closed('', policy, 'caller'))
 
     def me(self, caller: Caller) -> Endpoint:
         session = self.s.discovery.session(caller.endpoint_id)
         title, cwd = (session.title, session.cwd) if session else (caller.title, '')
         return Endpoint(self.side, caller.endpoint_id, title, cwd)
 
-    async def find(self, query: str | None, include_closed: bool, viewer: str) -> tuple[list, list, bool]:
+    async def find(self, query: str | None, include_closed: bool, viewer: str) -> tuple[list, list, bool, list]:
         sessions = self.s.discovery.live_sessions()
         hits = [x for x in sessions if matches(query, x.host_session_id, x.title, x.cwd)] if query else sessions
-        matched = bool(hits) or not query
+        matched = bool(hits) or not query                      # a blocked match is still the one the user meant
+        checked = [(x, self.blocked(x)) for x in hits or sessions]
         rows = [texts.claude_row(n, x, self.s.paired_with(x.host_session_id, viewer))
-                for n, x in enumerate(hits or sessions, 1)]
+                for n, x in enumerate((x for x, policy in checked if not policy), 1)]
+        blocked = [(texts.blocked_row(x, policy), texts.inbox_advice(policy)) for x, policy in checked if policy]
         saved = self.s.discovery.saved_sessions(query, texts.FIND_LIMIT) if include_closed else []
-        return rows, [texts.closed_row(x.title, x.host_session_id, x.cwd) for x in saved], matched
+        return rows, [texts.closed_row(x.title, x.host_session_id, x.cwd) for x in saved], matched, blocked
 
 
 class _CodexSide:
@@ -159,7 +183,7 @@ class _CodexSide:
         title, cwd = (row['title'], row['cwd']) if row else (caller.title, '')
         return Endpoint(self.side, caller.endpoint_id, title, cwd)
 
-    async def find(self, query: str | None, include_closed: bool, viewer: str) -> tuple[list, list, bool]:
+    async def find(self, query: str | None, include_closed: bool, viewer: str) -> tuple[list, list, bool, list]:
         tasks = await self.s.codex.tasks(query, include_closed=include_closed)
         reach = [t for t in tasks if t.held is not False or t.queueable]
         closed = [t for t in tasks if t.held is False and not t.queueable][:texts.FIND_LIMIT]
@@ -170,7 +194,7 @@ class _CodexSide:
             self.s.codex_refreshed(reach)
         reach = sorted(reach, key=lambda t: not t.on_screen)          # stable: newest first otherwise
         rows = [texts.codex_row(n, t, self.s.paired_with(t.thread_id, viewer)) for n, t in enumerate(reach, 1)]
-        return rows, [texts.closed_row(t.title, t.thread_id, t.cwd) for t in closed], matched
+        return rows, [texts.closed_row(t.title, t.thread_id, t.cwd) for t in closed], matched, []
 
 
 class _AntigravitySide:
@@ -205,7 +229,7 @@ class _AntigravitySide:
         hits = [x for x in items if matches(query, x.id, x.title, x.cwd)] if query else items
         rows = [texts.antigravity_row(n, x, self.s.paired_with(x.id, viewer))
                 for n, x in enumerate(hits or items, 1)]
-        return rows, [], bool(hits) or not query
+        return rows, [], bool(hits) or not query, []
 
 
 class RelayService:
@@ -374,6 +398,8 @@ class RelayService:
             if _text_arg(args, 'ref') and mine is None:
                 raise _usage('The selected conversation changed. Nothing was sent. Choose again.')
             teams.check_pair(side, me, them.id, self.clock(), self._paused(), target_side=them.side)
+            if mine is None and side is Side.CLAUDE:
+                self._sides[side].check_caller(caller)
             other.check_reachable(found)
             if mine:
                 pair, msg = mine, None
@@ -785,14 +811,15 @@ class RelayService:
         for side, items in results:
             other = self._sides[side]
             for item in items:
+                endpoint = other.endpoint(item)
+                if side is Side.CLAUDE:
+                    candidates.append(suggest.Candidate(endpoint, item.last_activity_ms / 1000, blocked=other.blocked(item)))
+                    continue
                 try:
                     other.check_reachable(item)
                 except RuleError:
                     continue
-                endpoint = other.endpoint(item)
-                if side is Side.CLAUDE:
-                    candidates.append(suggest.Candidate(endpoint, item.last_activity_ms / 1000))
-                elif side is Side.CODEX:
+                if side is Side.CODEX:
                     candidates.append(suggest.Candidate(endpoint, item.updated_at, item.on_screen, item.queueable))
                 else:
                     candidates.append(suggest.Candidate(endpoint, item.updated))
@@ -810,7 +837,21 @@ class RelayService:
             offline.append('antigravity')
         if offline:
             data['offline'] = offline
+        blocked = self._caller_blocked(caller)
+        if blocked:
+            data['caller_blocked'] = blocked
+            warning = texts.caller_blocked(blocked) + warning
         return Result(EXIT_OK, 'suggest', warning + suggest.render(sides[0] if len(sides) == 1 else None, data), data)
+
+    def _caller_blocked(self, caller: Caller) -> dict | None:
+        """Why a Claude caller cannot start a new link. One that cannot be checked is left to pair()."""
+        if caller.side is not Side.CLAUDE:
+            return None
+        try:
+            policy = self._sides[Side.CLAUDE].caller_blocked(caller)
+        except (OSError, ValueError):
+            return None
+        return policy and {'reason': texts.inbox_reason(policy, 'caller'), 'advice': texts.inbox_advice(policy, 'caller')}
 
     async def _find(self, caller: Caller, args: dict, req_id: str | None) -> Result:
         query = _text_arg(args, 'query').strip() or None
@@ -826,17 +867,23 @@ class RelayService:
             warning += 'Antigravity helper offline. Open Antigravity to reconnect.\n'
         results = [(side, *rows) for side, rows in apps]
         if query and any(r[3] for r in results):
-            results = [(s, rows if hit else [], closed, hit) for s, rows, closed, hit in results if hit or closed]
+            results = [(s, rows if hit else [], closed, hit, blocked if hit else [])
+                       for s, rows, closed, hit, blocked in results if hit or closed]
         results.sort(key=lambda r: bool(r[1]))
+        caller_blocked = self._caller_blocked(caller)
+        count = sum(len(r[4]) for r in results)
+        note = texts.CALLER_NEXT if caller_blocked else texts.BLOCKED_NEXT if count else ''
+        if caller_blocked:
+            warning = texts.caller_blocked(caller_blocked) + warning
         parts = []
         offset = 0
-        for side, rows, closed, matched in results:
+        for side, rows, closed, matched, blocked in results:
             numbered = [f'{i}. ' + row.partition('. ')[2] for i, row in enumerate(rows, offset + 1)]
-            parts.append(texts.find(side, query, numbered, closed, matched))
+            parts.append(texts.find(side, query, numbered, closed, matched, blocked, note))
             offset += len(rows)
         text = '\n'.join([p.rsplit('\nNEXT:', 1)[0] for p in parts[:-1]] + parts[-1:])
         return Result(EXIT_OK, 'find', warning + text, {'reachable': sum(len(r[1]) for r in results),
-                                             'closed': sum(len(r[2]) for r in results)})
+                                             'closed': sum(len(r[2]) for r in results), 'blocked': count})
 
     def paired_with(self, endpoint_id: str, viewer: str) -> str:
         """List direct partners and distinguish reachability from eligibility."""
@@ -956,7 +1003,9 @@ class RelayService:
                 self.ensure_shared_folder(pair.id)            # rebuilt after a reboot empties /tmp
                 await self._end_if_gone(pair)
                 if pair.state == 'active' and not self._paused():
-                    await self.monitor.check(pair)
+                    queued = await self.monitor.check(pair)
+                    if queued is not None:
+                        await self._wake_codex(pair, queued)
             except Exception as error:
                 log.error('upkeep of pair %s failed: %s at %s', pair.short_id, type(error).__name__, _where(error))
         if self.ag:
@@ -974,6 +1023,14 @@ class RelayService:
         except OSError as error:
             log.warning('could not write the pairs cache: %s', type(error).__name__)
         self._changed()
+
+    async def _wake_codex(self, pair, msg):
+        thread = pair.codex.id
+        queue_id = self.store.target_for(msg).get('queue_id')
+        if not await asyncio.to_thread(wake.ready, self.paths, self.codex.task_row, thread, queue_id, msg.uuid):
+            return
+        if pair.state == 'active' and not self._paused() and self.monitor.claim(f'{msg.id}/wake'):
+            wake.request(self.paths, thread)
 
     async def _end_if_gone(self, pair: Pair) -> None:
         """A member archived or deleted in its app (a durable record, not a live status) ends the pair;

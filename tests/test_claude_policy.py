@@ -51,7 +51,7 @@ class PolicyBase(unittest.TestCase):
 
     def policy(self, session='live'):
         result = self.disc.inbox_policy(self.session if session == 'live' else session)
-        self.assertEqual(set(result), {'value', 'source', 'reason'})
+        self.assertEqual(set(result), {'value', 'source', 'reason', 'user_settings', 'mode'})
         self.assertIsInstance(result['reason'], str)
         self.assertTrue(result['reason'])
         return result['value'], result['source']
@@ -75,6 +75,32 @@ class DefaultsTest(PolicyBase):
             with self.subTest(mode=mode):
                 self.assertEqual(self.policy(dataclasses.replace(self.session, permission_mode=mode)),
                                  ('accept', 'default'))
+
+    def test_nothing_defined_auto_and_missing_modes_hold(self):
+        for mode in ('auto', None):
+            with self.subTest(mode=mode):
+                self.assertEqual(self.policy(dataclasses.replace(self.session, permission_mode=mode)), ('hold', 'default'))
+
+    def test_an_explicit_accept_is_eligible_in_every_mode(self):
+        self.user('accept')
+        for mode in ('default', 'plan', 'acceptEdits', 'auto', 'bypassPermissions', 'someFutureMode', '', None):
+            with self.subTest(mode=mode):
+                self.assertEqual(self.policy(dataclasses.replace(self.session, permission_mode=mode)), ('accept', 'user'))
+
+    def test_the_mode_and_whether_user_settings_apply_are_reported(self):
+        def extra(session):
+            result = self.disc.inbox_policy(session)
+            return result['mode'], result['user_settings']
+
+        self.assertEqual(extra(self.session), ('bypassPermissions', True))
+        self.assertEqual(extra(dataclasses.replace(self.session, permission_mode='')), (None, True))
+        self.assertEqual(extra(None), (None, True))
+        self.engine_args('--setting-sources', 'project,local')
+        self.user('accept')
+        self.assertEqual(self.policy(), ('hold', 'default'))
+        self.assertEqual(extra(self.session), ('bypassPermissions', False))
+        self.engine_args('--setting-sources=user,project')
+        self.assertEqual(extra(self.session), ('bypassPermissions', True))
 
     def test_settings_files_without_the_key_are_undefined(self):
         self.user(None, theme='dark')
@@ -319,7 +345,7 @@ class SecrecyTest(PolicyBase):
             logger.setLevel(old_level)
         self.assertEqual([(r['value'], r['source']) for r in results], [('hold', 'repo'), ('accept', 'user')])
         for r in results:
-            self.assertEqual(set(r), {'value', 'source', 'reason'})
+            self.assertEqual(set(r), {'value', 'source', 'reason', 'user_settings', 'mode'})
             self.assertNotIn(POLICY_MARKER, repr(r))
             self.assertNotIn(str(self.paths.home), r['reason'])
             self.assertNotIn(str(self.repo), r['reason'])

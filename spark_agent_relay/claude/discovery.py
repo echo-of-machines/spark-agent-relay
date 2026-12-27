@@ -133,10 +133,6 @@ def _engine_flags(argv: list[str]) -> tuple[str | None, frozenset | None]:
     return found.get('--settings'), sources
 
 
-def _policy(value: str, source: str, reason: str) -> dict:
-    return {'value': value, 'source': source, 'reason': reason}
-
-
 class ClaudeDiscovery:
     def __init__(self, paths: Paths, proc: Proc):
         self.paths = paths
@@ -326,11 +322,16 @@ class ClaudeDiscovery:
     # ---- inbox policy ---------------------------------------------------------------
 
     def inbox_policy(self, session: ClaudeSession | None) -> dict:
-        """Predict the engine's effective crossSessionInbound."""
+        """Predict the engine's effective crossSessionInbound. user_settings: ~/.claude/settings.json applies to
+        this session; mode: its permission mode, or None."""
         settings_arg, sources = self._live_flags(session)
 
         def enabled(name):
             return sources is None or name in sources
+
+        def policy(value, source, reason):
+            return {'value': value, 'source': source, 'reason': reason, 'user_settings': enabled('user'),
+                    'mode': (session.permission_mode or None) if session is not None else None}
 
         tiers = (('policy', self._managed_values()),
                  ('flag', [self._flag_value(session, settings_arg)]),
@@ -357,17 +358,17 @@ class ClaudeDiscovery:
                     value, source = v, 'repo'
 
         if invalid and value != 'refuse':
-            return _policy('hold', 'invalid', 'a settings file has an invalid crossSessionInbound value, '
+            return policy('hold', 'invalid', 'a settings file has an invalid crossSessionInbound value, '
                                               'so Claude holds relay messages')
         if value is None:
             if session is not None and session.permission_mode in PROMPTING_MODES:
-                return _policy('accept', 'default', 'crossSessionInbound is not set and this session asks '
+                return policy('accept', 'default', 'crossSessionInbound is not set and this session asks '
                                                     'for permissions, so Claude delivers relay messages')
-            return _policy('hold', 'default', 'crossSessionInbound is not set and this permission mode '
+            return policy('hold', 'default', 'crossSessionInbound is not set and this permission mode '
                                               'does not predict automatic delivery')
         where = {'policy': 'managed policy sets', 'flag': "this session's --settings flag sets",
                  'user': 'user settings set', 'repo': "this project's .claude settings tighten"}[source]
-        return _policy(value, source, f'{where} crossSessionInbound to {value}')
+        return policy(value, source, f'{where} crossSessionInbound to {value}')
 
     @property
     def _dropin_dir(self) -> Path:

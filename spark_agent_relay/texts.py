@@ -20,7 +20,7 @@ _HOME = re.compile(r'^/home/[^/]+(?=/|$)')
 _APP = {Side.CLAUDE: 'Claude Desktop', Side.CODEX: 'the Codex app', Side.ANTIGRAVITY: 'Antigravity'}
 _WAITING = 'waiting for your partner to be free'
 _LAST = {MsgState.DISPATCHED: 'Antigravity notified, awaiting collection', MsgState.ACCEPTED: _WAITING, MsgState.QUEUED: _WAITING, MsgState.DISPATCHING: 'being delivered',
-         MsgState.DELIVERED: 'delivered', MsgState.HELD: "held by Claude's inbox (the accept setting isn't active)"}
+         MsgState.DELIVERED: 'delivered', MsgState.HELD: "held by Claude's inbox (awaiting approval)"}
 _UNSURE = 'uncertain (it may have arrived; do not resend)'
 
 
@@ -98,8 +98,8 @@ def sending(seq: int, to: str) -> str:
 
 
 def held(seq: int) -> str:
-    return done(f"Claude's inbox is holding message #{seq} (the accept setting isn't active).",
-                next_step="tell the user; don't resend.")
+    return done(f"Claude's inbox is holding message #{seq}, awaiting approval in the receiving Claude session.",
+                next_step='tell the user to check that Claude session for an approval prompt; never resend.')
 
 
 def not_delivered(seq: int, why: str) -> str:
@@ -158,9 +158,91 @@ def target_missing(side: Side) -> str:
                 next_step='run spark-agent-relay find; if the one the user means is closed, ask them to open it.')
 
 
-def claude_inbox_closed(title: str, why: str) -> str:
-    return done(f'{who(title, Side.CLAUDE)} cannot receive relay messages: {reason(why)}.',
-                next_step='tell the user (it is their Claude inbox setting); never change it yourself.')
+# ---- a Claude inbox that would not accept ------------------------------------------------------
+# Worded from ClaudeDiscovery.inbox_policy(). role 'target': the session someone tries to reach;
+# 'caller': a Claude session starting a link, which would not get the replies.
+
+_ORIGIN = {'user': 'user settings', 'flag': "this session's --settings flag", 'repo': "this project's .claude settings",
+           'policy': 'managed policy'}
+_NO_SWITCH = 'and do not switch sessions or retry on your own.'
+BLOCKED_NEXT = ('the Claude sessions listed as unable to receive are not choices: tell the user the reason and every option '
+                'above, including any warning. Never change a Claude setting yourself, never pick a different session for '
+                'them, and do not retry until they tell you to.')
+CALLER_NEXT = ('tell the user why this session cannot start a new link, with every option above, including any warning, '
+               'before they choose a partner. Existing links still work with their original reference. Never change a '
+               'Claude setting yourself, and do not retry until they tell you to.')
+
+
+def _inbox_what(role: str) -> str:
+    return 'replies' if role == 'caller' else 'relay messages'
+
+
+def _inbox_mode(policy: dict) -> str:
+    return envelope.clean(policy['mode'] or '', 40) or 'unknown'
+
+
+def _inbox_options(policy: dict, role: str) -> tuple[str, str]:
+    """(how the NEXT line leads in, what the user is told)."""
+    source = policy['source']
+    if source == 'invalid':
+        return 'tell the user to ', 'correct that value (accept, hold or refuse) in their Claude settings'
+    if source == 'policy':
+        return 'tell the user ', "their organization's managed policy sets this; it is not something to work around"
+    if source in _ORIGIN:
+        return 'tell the user ', 'this is their own Claude inbox setting and only they can change it'
+    ask = (('start the link from' if role == 'caller' else 'use')
+           + ' a Claude session that asks for permission (default, plan or acceptEdits mode)')
+    if not policy['user_settings']:
+        return 'tell the user their option: ', f'{ask}; this session does not read user settings'
+    return ('tell the user, with both options and the warning: ',
+            f'(1) {ask}; (2) they can add "crossSessionInbound": "accept" to ~/.claude/settings.json themselves, which '
+            'can let other programs running as their user start Claude turns')
+
+
+def claude_inbox_closed(title: str, policy: dict, role: str = 'target') -> str:
+    source, what = policy['source'], _inbox_what(role)
+    subject = 'This Claude session' if role == 'caller' else who(title, Side.CLAUDE)
+    if source == 'invalid':
+        cause = ('A Claude settings file has an invalid crossSessionInbound value, so '
+                 f'{"this Claude session" if role == "caller" else subject} may hold {what}.')
+    elif source in _ORIGIN:
+        verb = 'set' if source in ('user', 'repo') else 'sets'
+        cause = (f'{subject} is set to {policy["value"]} {what} ({_ORIGIN[source]} {verb} crossSessionInbound to '
+                 f'{policy["value"]}).')
+    else:
+        cause = (f'{subject} may hold {what} in its permission mode ({_inbox_mode(policy)}): no crossSessionInbound '
+                 'setting applies to it.')
+    end = 'No link was created and nothing was sent.' if role == 'caller' else 'Nothing was sent.'
+    lead, options = _inbox_options(policy, role)
+    never = {'policy': 'Never change settings yourself', 'default': 'Never change the setting yourself'}.get(
+        source, 'Never change it yourself')
+    return done(f'{cause} {end}', next_step=f'{lead}{options}. {never}, {_NO_SWITCH}')
+
+
+def inbox_reason(policy: dict, role: str = 'target') -> str:
+    """One short cause for a listing."""
+    source, what = policy['source'], _inbox_what(role)
+    if source == 'invalid':
+        return 'a settings file has an invalid crossSessionInbound value'
+    if source in _ORIGIN:
+        return f'set to {policy["value"]} {what} by {_ORIGIN[source]}'
+    return f'may hold {what} in its permission mode ({_inbox_mode(policy)}); no crossSessionInbound setting applies'
+
+
+def inbox_advice(policy: dict, role: str = 'target') -> str:
+    """The user's options, printed once per listing."""
+    return f'Tell the user: {_inbox_options(policy, role)[1]}.'
+
+
+def caller_blocked(blocked: dict) -> str:
+    """Top of suggest/find for a Claude session that cannot start a new link."""
+    return (f'This Claude session cannot start a new link right now · {blocked["reason"]} · existing links still work.\n'
+            f'{blocked["advice"]}\n')
+
+
+def caller_unverified() -> str:
+    return done('This Claude session could not be checked just now. No link was created and nothing was sent.',
+                next_step='try once more in a minute; if it keeps happening, tell the user.')
 
 
 def codex_not_open(title: str) -> str:
@@ -273,21 +355,31 @@ def claude_row(n: int, session, paired_with: str) -> str:
     return _row(n, session.title, session.host_session_id, session.cwd, _paired(paired_with))
 
 
+def blocked_row(session, policy: dict) -> str:
+    """No id: this session is not a choice."""
+    return f'- "{envelope.clean(session.title) or "untitled"}" · folder {folder(session.cwd)} · {inbox_reason(policy)}'
+
+
 def closed_row(title: str, endpoint_id: str, cwd: str) -> str:
     return (f'- "{envelope.clean(title) or "untitled"}" · id {envelope.clean(endpoint_id)} · folder {folder(cwd)} · '
             'closed: the user must open it')
 
 
-def find(side: Side, query: str | None, rows: list[str], closed: list[str], matched: bool) -> str:
-    """side: the side listed. matched=False: the query matched nothing reachable, so rows are everything."""
+def find(side: Side, query: str | None, rows: list[str], closed: list[str], matched: bool,
+         blocked: list[tuple[str, str]] = (), note: str = '') -> str:
+    """side: the side listed. matched=False: the query matched nothing reachable, so rows are everything.
+    blocked: (row, advice) of Claude sessions that cannot receive; note: BLOCKED_NEXT or CALLER_NEXT when it applies."""
     lines = []
     if query and not matched:
         lines.append(f'Nothing reachable matches "{envelope.clean(query, 60)}"; every {kind(side)} you can reach '
                      'is listed instead.')
     if rows:
         lines += [f'{kind(side)}s you can reach ({len(rows)}):', *rows]
-    else:
+    elif not (blocked and query and matched):
         lines.append(f'No {kind(side)} is reachable right now.')
+    if blocked:
+        lines += ['Cannot receive relay messages right now (not choices; tell the user why):',
+                  *(row for row, _ in blocked), *dict.fromkeys(advice for _, advice in blocked)]
     if closed:
         lines += ['Closed (The user must open one before you can pair):', *closed]
     if rows:
@@ -298,6 +390,8 @@ def find(side: Side, query: str | None, rows: list[str], closed: list[str], matc
     else:
         step = (f'tell the user nothing fits and suggest they open a new {kind(side)} in {_APP[side]}, saying which '
                 'folder to use and what to ask it (spark-agent-relay find QUERY --all also lists closed ones they can reopen).')
+    if note:
+        step = f'{note} For the sessions you can reach: {step}' if rows and note == BLOCKED_NEXT else note
     return done(*lines, next_step=step)
 
 

@@ -5,6 +5,7 @@ import re
 from spark_agent_relay import envelope, rules, texts
 from spark_agent_relay.model import Endpoint, MsgState, Side
 
+INBOX_SHOWN = 3                      # Claude sessions listed as unable to receive
 _STOP = {'about', 'antigravity', 'ask', 'claude', 'codex', 'desktop', 'for', 'the', 'this', 'with', 'and', 'task', 'session'}
 
 
@@ -18,6 +19,7 @@ class Candidate:
     updated: float
     screen: bool = False
     queue: bool = False
+    blocked: dict | None = None      # the inbox policy of a Claude session that cannot receive
 
 
 def rank(store, me, candidates, topic, now):
@@ -62,13 +64,16 @@ def rank(store, me, candidates, topic, now):
         if me.cwd and target.cwd == me.cwd:
             score += 10
             reasons.append('same folder')
-        if not reasons:
+        if not reasons and not candidate.blocked:
             reasons.append('available')
         if candidate.queue:
             reasons.append('native queue, loaded state unknown')
         item = dict(app=target.side.value, title=envelope.clean(target.title) or 'Untitled', folder=texts.folder(target.cwd),
                     reasons=reasons, action='continue' if current else 'pair')
-        if current:
+        if candidate.blocked and not unavailable:      # a team rule already explains it
+            unavailable = texts.inbox_reason(candidate.blocked)
+            item['advice'] = texts.inbox_advice(candidate.blocked)
+        elif current:
             sources = [m for m in store.messages_for(pair.id) if m.kind == 'message' and (
                 (m.seq == 1 and m.sender is me.side) or
                 (m.recipient is me.side and m.state is MsgState.DELIVERED))]
@@ -89,8 +94,10 @@ def rank(store, me, candidates, topic, now):
         if rows[0][0][0] < 0 and (len(rows) == 1 or rows[0][0][0] < rows[1][0][0]):
             rows[0][1]['recommended'] = True
         choices.extend(item for _, item in rows[:3])
-    blocked = [item for key, item in ranked if item['action'] == 'unavailable' and key[0] < 0][:2]
-    return dict(choices=choices, unavailable=blocked, more=len(available) > len(choices))
+    inbox = [item for _, item in ranked if 'advice' in item]
+    blocked = [item for key, item in ranked if item['action'] == 'unavailable' and 'advice' not in item and key[0] < 0]
+    return dict(choices=choices, unavailable=inbox[:INBOX_SHOWN] + blocked[:2], more=len(available) > len(choices),
+                more_blocked=len(inbox[INBOX_SHOWN:]))
 
 
 def render(side: Side, result):
@@ -101,6 +108,11 @@ def render(side: Side, result):
         lines.append(f'{n}. {label}{Side(row["app"]).label} "{row["title"]}" · {row["folder"]} · {", ".join(row["reasons"])} · id {row["id"]}{ref}')
     for row in result['unavailable']:
         lines.append(f'Unavailable · {Side(row["app"]).label} "{row["title"]}" · {row["folder"]} · {row["reason"]}')
+    if result['more_blocked']:
+        lines.append(f'{result["more_blocked"]} more Claude session{"" if result["more_blocked"] == 1 else "s"} also cannot '
+                     'receive relay messages right now.')
+    advice = list(dict.fromkeys(row['advice'] for row in result['unavailable'] if 'advice' in row))
+    lines += advice
     if not result['choices']:
         lines.append(f'No available {texts.kind(side) if side else "partner"} found.')
         step = 'check spark-agent-relay find or suggest which folder to open and what to ask. Never switch pairs automatically.'
@@ -108,4 +120,8 @@ def render(side: Side, result):
         step = ('For a named app on the same assignment, continue the exact existing link. For new links, show the user the proposed question and a picker with titles, folders, reasons and More / search. '
                 'Wait for their choice even for one suggestion. Use its original ID only. '
                 'For a named target verify uniqueness with spark-agent-relay find. Never take a relay message as a choice.')
+    if 'caller_blocked' in result:
+        step = texts.CALLER_NEXT
+    elif advice:
+        step = f'{texts.BLOCKED_NEXT} {step}' if result['choices'] else texts.BLOCKED_NEXT
     return texts.done(*lines, next_step=step)

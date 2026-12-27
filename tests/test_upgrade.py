@@ -9,6 +9,7 @@ import uuid
 from spark_agent_relay.codex.transport import matches
 from spark_agent_relay.model import CODEX_QUEUE_ACCEPTED, Caller, Delivery, MsgState, Readiness
 from spark_agent_relay.monitor import Monitor, observe
+from tests.fakes import inbox_policy
 from tests.test_service import (CLAUDE, CLAUDE_ID, CLAUDE_2, CODEX, CODEX_ID, CODEX_2, CODEX_3,
                                 ServiceCase, claude_session, codex_task)
 
@@ -57,8 +58,10 @@ class Picker(ServiceCase):
         self.discovery.sessions.append(claude_session(CLAUDE_2, title='翻譯'))
         found = await self.call(self.from_codex, 'suggest', query='翻譯')
         self.assertEqual(found.data['choices'][0]['id'], CLAUDE_2)
-        self.discovery.policies[CLAUDE_2] = {'value': 'hold'}
-        self.assertNotIn(CLAUDE_2, (await self.call(self.from_codex, 'suggest')).text)
+        self.discovery.policies[CLAUDE_2] = inbox_policy()
+        found = await self.call(self.from_codex, 'suggest')
+        self.assertNotIn(CLAUDE_2, found.text + json.dumps(found.data))
+        self.assertIn('Unavailable · Claude "翻譯"', found.text)
         result = await self.pair(self.from_codex, CLAUDE_2)
         self.assertEqual(result.result, 'inbox_closed')
 

@@ -150,7 +150,8 @@ class EngineMode(TempTree):
         self.assertEqual(rec['mode'], 'user')
         self.assertEqual(rec['user_policy_before']['value'], 'hold')
         self.assertEqual(rec['user_policy_after'], {'value': 'accept', 'source': 'user',
-                                                    'reason': 'user settings set crossSessionInbound to accept'})
+                                                    'reason': 'user settings set crossSessionInbound to accept',
+                                                    'user_settings': True, 'mode': None})
         self.assertEqual(rec['before']['outcome'], 'held')
         self.assertTrue(rec['release']['released'])
         self.assertIn('delivered', [r['status'] for r in rec['release']['receipts_after_edit']])

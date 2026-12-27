@@ -20,7 +20,7 @@
   一台 Linux 桌面电脑。你已经打开的那些应用。谁和谁对话，由你决定。
 </p>
 
-<p align="center"><sub>本页是<a href="../../README.md">英文版 README</a> 的译文，对应版本 3.4.0。如有出入，以英文版为准。程序本身、程序的命令以及智能体看到的消息均为英文。</sub></p>
+<p align="center"><sub>本页是<a href="../../README.md">英文版 README</a> 的译文，对应版本 3.5.0。如有出入，以英文版为准。程序本身、程序的命令以及智能体看到的消息均为英文。</sub></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Linux-2f81f7" alt="平台：Linux">
@@ -154,9 +154,9 @@ ln -sT "$PWD/skill/spark-agent-relay" "$HOME/.agents/skills/spark-agent-relay"
 
 ### Claude 收件箱
 
-中继会在配对之前检查目标 Code 会话。如果它预计 Claude 会搁置或拒绝该消息，就会拒绝新的配对。
+中继会在建立新的配对之前检查两端的 Code 会话：目标会话，以及发起配对的 Code 会话，因为回复会回到后者。如果它预计 Claude 会搁置或拒绝发给其中任一会话的消息，就会拒绝配对。拒绝时会说明原因以及你可以采取的措施。
 
-**请先用一个会请求权限的会话来尝试。** 未设置 `crossSessionInbound` 时，中继预计 `default`、`plan` 和 `acceptEdits` 会话会接受消息。其他模式，包括 `auto`、`bypassPermissions` 和未知模式，默认都不能作为目标。没有全局设置时，监视器会显示 **varies by mode**（因模式而异）。
+**请先用一个会请求权限的会话来尝试。** 未设置 `crossSessionInbound` 时，中继预计 `default`、`plan` 和 `acceptEdits` 会话会接受消息。其他模式，包括 `auto`、`bypassPermissions` 和未知模式，默认都不符合配对条件。没有全局设置时，监视器会显示 **varies by mode**（因模式而异）。
 
 > [!WARNING]
 > 如果你需要在各会话间自动接受消息，可以把 `"crossSessionInbound": "accept"` 合并到 `~/.claude/settings.json` 中现有的 JSON 对象里。**这可能会让以你的用户身份运行的其他程序启动 Claude 的运行轮次。** 如果你不信任那些程序，请不要设置它。
@@ -178,6 +178,8 @@ ln -sT "$PWD/skill/spark-agent-relay" "$HOME/.agents/skills/spark-agent-relay"
 从“应用程序”中打开 **Spark Agent Relay**，或运行 `/usr/bin/python3 open-spark-agent-relay.py`。监视器会显示活动连接和各应用的可用状态。关闭窗口后，后台服务仍会继续运行。如果只想启动服务，请使用 `--no-window`。智能体的第一条命令也可以启动该用户服务。
 
 监视器在启动时会读取 Codex 桌面应用的主题模式和文字大小（如果可用）。否则，它会跟随桌面外观。可选的本地状态页面位于 [127.0.0.1:7789](http://127.0.0.1:7789/)。
+
+如果中继消息一直排在空闲 Codex 任务的队列首位，中继程序会稍等片刻。如果正在运行的桌面应用支持唤醒功能，中继程序会请求它唤醒该任务一次。如果十分钟后监视器仍显示消息在排队，请打开接收消息的任务一次。请勿重新发送消息。
 
 所有者控制操作请在普通的桌面终端中进行。智能体的终端只能通过管理命令列出链接。
 

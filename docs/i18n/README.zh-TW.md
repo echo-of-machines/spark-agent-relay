@@ -20,7 +20,7 @@
   一台 Linux 桌面電腦。沿用你已經開著的應用程式。由你決定誰和誰交談。
 </p>
 
-<p align="center"><sub>本頁是 3.4.0 版<a href="../../README.md">英文 README</a> 的翻譯。內容如有出入，以英文頁面為準。程式本身、程式的指令，以及代理看到的訊息都是英文。</sub></p>
+<p align="center"><sub>本頁是 3.5.0 版<a href="../../README.md">英文 README</a> 的翻譯。內容如有出入，以英文頁面為準。程式本身、程式的指令，以及代理看到的訊息都是英文。</sub></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Linux-2f81f7" alt="平台：Linux">
@@ -154,9 +154,9 @@ ln -sT "$PWD/skill/spark-agent-relay" "$HOME/.agents/skills/spark-agent-relay"
 
 ### Claude 收件匣
 
-配對之前，中繼程式會檢查目標 Code 工作階段。如果它預期 Claude 會擱置或拒絕訊息，就會拒絕建立新的配對。
+建立新的配對之前，中繼程式會檢查兩端的 Code 工作階段：目標工作階段，以及發起配對的 Code 工作階段，因為回覆會傳回後者。如果它預期 Claude 會擱置或拒絕傳給其中任一工作階段的訊息，就會拒絕配對。拒絕時會說明原因，以及你可以採取的做法。
 
-**請先用會徵求權限的工作階段試試看**。未設定 `crossSessionInbound` 時，中繼程式預期 `default`、`plan` 與 `acceptEdits` 工作階段會接受訊息。其他模式，包括 `auto`、`bypassPermissions` 與未知模式，預設都不符合作為目標的資格。沒有全域設定時，監控視窗會顯示 **varies by mode**（因模式而異）。
+**請先用會徵求權限的工作階段試試看**。未設定 `crossSessionInbound` 時，中繼程式預期 `default`、`plan` 與 `acceptEdits` 工作階段會接受訊息。其他模式，包括 `auto`、`bypassPermissions` 與未知模式，預設都不符合配對資格。沒有全域設定時，監控視窗會顯示 **varies by mode**（因模式而異）。
 
 > [!WARNING]
 > 如果你需要讓各工作階段自動接受訊息，可以將 `"crossSessionInbound": "accept"` 合併到 `~/.claude/settings.json` 現有的 JSON 物件中。**這可能讓以你的使用者身分執行的其他程式啟動 Claude 回合**。如果你不信任那些程式，請不要設定這個項目。
@@ -178,6 +178,8 @@ ln -sT "$PWD/skill/spark-agent-relay" "$HOME/.agents/skills/spark-agent-relay"
 從應用程式選單開啟 **Spark Agent Relay**，或執行 `/usr/bin/python3 open-spark-agent-relay.py`。監控視窗會顯示使用中的連結與應用程式的可用狀態。關閉視窗後，背景服務仍會繼續執行。若只要啟動服務，請使用 `--no-window`。代理的第一個指令也可以啟動使用者服務。
 
 監控視窗啟動時，會讀取 Codex 桌面版的佈景主題模式與文字大小（如果可以取得）。否則會依照桌面環境的外觀。選用的本機狀態頁面位於 [127.0.0.1:7789](http://127.0.0.1:7789/)。
+
+如果中繼訊息一直排在閒置 Codex 任務的佇列首位，中繼程式會稍等片刻。若執行中的桌面應用程式支援喚醒功能，中繼程式會請它喚醒該任務一次。如果十分鐘後監視器仍顯示訊息在排隊，請開啟接收訊息的任務一次。請勿重傳訊息。
 
 擁有者的控制操作請在一般的桌面終端機中進行。代理的終端機只能透過 admin 指令列出連結。
 

@@ -574,7 +574,13 @@ class FakeTransport:
 from spark_agent_relay.codex.transport import matches as codex_matches
 from spark_agent_relay.model import ClaudeSession, CodexTask, SavedClaudeSession
 
-ACCEPT_POLICY = {'value': 'accept', 'source': 'user', 'reason': 'user settings set crossSessionInbound to accept'}
+ACCEPT_POLICY = {'value': 'accept', 'source': 'user', 'reason': 'user settings set crossSessionInbound to accept',
+                 'user_settings': True, 'mode': 'bypassPermissions'}
+
+
+def inbox_policy(value='hold', source='default', *, user_settings=True, mode='bypassPermissions'):
+    """A policy dict as ClaudeDiscovery.inbox_policy() returns it."""
+    return {'value': value, 'source': source, 'reason': 'test', 'user_settings': user_settings, 'mode': mode}
 
 
 def claude_session(host_id=None, *, title='Claude task', cwd='/home/demo/work/app', status='idle', pid=4242,

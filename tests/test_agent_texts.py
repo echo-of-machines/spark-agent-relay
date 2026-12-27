@@ -11,7 +11,7 @@ from pathlib import Path
 from spark_agent_relay import config, envelope, identity, rules, texts
 from spark_agent_relay.dispatch import PAIR_ENDED
 from spark_agent_relay.model import NOTICE_KINDS, MsgState, Side
-from tests.fakes import load_cli_module
+from tests.fakes import inbox_policy, load_cli_module
 from tests.test_envelope import make_msg, make_pair
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -232,7 +232,9 @@ class RulesTest(unittest.TestCase):
     def test_never_change_settings(self):
         self.assertIn('Never change Claude, Codex or Antigravity settings, permissions or sandbox yourself to make Spark Agent Relay work '
                       '— tell the user.', flat(skill_text()))
-        self.assertIn('never change it yourself', texts.claude_inbox_closed('t', 'x'))
+        self.assertIn('Never change the setting yourself', next_step(texts.claude_inbox_closed('t', inbox_policy())))
+        self.assertIn('Never change a Claude setting yourself, never switch to a different session for them, and do not '
+                      'retry until they tell you to.', flat(skill_text()))
 
     def test_needs_user_secrets_and_main_conversation(self):
         text = flat(skill_text())
@@ -268,7 +270,9 @@ class ExitTableTest(unittest.TestCase):
         _, todo = exit_rows(skill_text())[3]
         for words in ('NEXT', 'held', 'may still arrive', 'never resend'):
             self.assertIn(words, todo)
-        self.assertIn("don't resend", next_step(texts.held(5)))
+        self.assertIn('never resend', next_step(texts.held(5)))
+        for words in (todo, texts.held(5)):
+            self.assertIn('awaiting approval in the receiving Claude session', words)
 
     def test_exit_4_is_never_resent(self):
         _, todo = exit_rows(skill_text())[4]

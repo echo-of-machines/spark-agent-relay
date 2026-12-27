@@ -3,7 +3,7 @@ import unittest
 
 from spark_agent_relay import texts
 from spark_agent_relay.model import MsgState, Side
-from tests.fakes import claude_session, codex_task, new_message, new_pair
+from tests.fakes import claude_session, codex_task, inbox_policy, new_message, new_pair
 
 CLAUDE, CODEX = Side.CLAUDE, Side.CODEX
 S = MsgState
@@ -37,7 +37,9 @@ def every_text():
         'target_too_short': texts.target_too_short('019a'),
         'target_ambiguous': texts.target_ambiguous('019a3b2c', CODEX, ['A', 'B']),
         'target_missing': texts.target_missing(CLAUDE),
-        'claude_inbox_closed': texts.claude_inbox_closed('Docs', 'crossSessionInbound is not set'),
+        'claude_inbox_closed': texts.claude_inbox_closed('Docs', inbox_policy()),
+        'claude_caller_closed': texts.claude_inbox_closed('', inbox_policy(), 'caller'),
+        'caller_unverified': texts.caller_unverified(),
         'codex_not_open': texts.codex_not_open('Fix login bug'),
         'codex_unknown': texts.codex_unknown('Fix login bug'),
         'codex_sandboxed': texts.codex_sandboxed('Fix login bug'),
@@ -99,8 +101,9 @@ class TextTests(unittest.TestCase):
                                          'NEXT: end your turn; the reply arrives as a new message.')
         self.assertEqual(t['waiting'], 'Codex task "X" is busy (or closed); the relay delivers message #3 when it '
                                        "is free.\nNEXT: end your turn; don't resend.")
-        self.assertEqual(t['held'], "Claude's inbox is holding message #3 (the accept setting isn't active).\n"
-                                    "NEXT: tell the user; don't resend.")
+        self.assertEqual(t['held'], "Claude's inbox is holding message #3, awaiting approval in the receiving "
+                                    'Claude session.\nNEXT: tell the user to check that Claude session for an approval '
+                                    'prompt; never resend.')
         self.assertEqual(t['not_delivered'], 'Message #3 was not delivered (protocol mismatch suspected).\n'
                                              'NEXT: tell the user, or try once more later.')
         self.assertEqual(t['uncertain'], 'Message #3 was sent, but delivery could not be confirmed.\n'
@@ -156,7 +159,7 @@ class TextTests(unittest.TestCase):
         pair = new_pair(PAIR_ID)
         expected = {S.ACCEPTED: 'waiting for your partner to be free', S.QUEUED: 'waiting for your partner to be free',
                     S.DISPATCHING: 'being delivered', S.DELIVERED: 'delivered',
-                    S.HELD: "held by Claude's inbox (the accept setting isn't active)",
+                    S.HELD: "held by Claude's inbox (awaiting approval)",
                     S.UNCERTAIN: 'uncertain (it may have arrived; do not resend)',
                     S.EXPIRED: 'not delivered (held for approval and expired)',
                     S.CANCELLED: 'not delivered (held for approval and expired)'}
@@ -166,6 +169,92 @@ class TextTests(unittest.TestCase):
                               texts.status(pair, CLAUDE, message(pair, CLAUDE, 2, state, 'held for approval and expired')))
         self.assertIn('Your last message #2: not delivered (expired).',
                       texts.status(pair, CLAUDE, message(pair, CLAUDE, 2, S.EXPIRED)))
+
+
+NO_SWITCH = 'and do not switch sessions or retry on your own.'
+
+
+class InboxTextTests(unittest.TestCase):
+    """What a refused inbox says, by cause and role."""
+    MODES = '(default, plan or acceptEdits mode)'
+
+    def check(self, policy, target, caller, next_target, next_caller=None):
+        self.assertEqual(texts.claude_inbox_closed('X', policy), f'{target} Nothing was sent.\nNEXT: {next_target}')
+        self.assertEqual(texts.claude_inbox_closed('X', policy, 'caller'),
+                         f'{caller} No link was created and nothing was sent.\nNEXT: {next_caller or next_target}')
+
+    def test_nothing_set_offers_both_options_and_the_warning(self):
+        step = ('tell the user, with both options and the warning: (1) {} a Claude session that asks for permission '
+                f'{self.MODES}; (2) they can add "crossSessionInbound": "accept" to ~/.claude/settings.json themselves, '
+                'which can let other programs running as their user start Claude turns. Never change the setting '
+                f'yourself, {NO_SWITCH}')
+        self.check(inbox_policy(),
+                   'Claude session "X" may hold relay messages in its permission mode (bypassPermissions): no '
+                   'crossSessionInbound setting applies to it.',
+                   'This Claude session may hold replies in its permission mode (bypassPermissions): no '
+                   'crossSessionInbound setting applies to it.', step.format('use'), step.format('start the link from'))
+
+    def test_the_settings_remedy_is_left_out_when_user_settings_do_not_apply(self):
+        step = (f'tell the user their option: {{}} a Claude session that asks for permission {self.MODES}; this session '
+                f'does not read user settings. Never change the setting yourself, {NO_SWITCH}')
+        self.check(inbox_policy(user_settings=False, mode='auto'),
+                   'Claude session "X" may hold relay messages in its permission mode (auto): no crossSessionInbound '
+                   'setting applies to it.',
+                   'This Claude session may hold replies in its permission mode (auto): no crossSessionInbound setting '
+                   'applies to it.', step.format('use'), step.format('start the link from'))
+
+    def test_a_set_value_names_its_origin(self):
+        for source, origin in (('user', 'user settings set'), ('flag', "this session's --settings flag sets"),
+                               ('repo', "this project's .claude settings set"), ('policy', 'managed policy sets')):
+            step = (f"tell the user their organization's managed policy sets this; it is not something to work around. "
+                    f'Never change settings yourself, {NO_SWITCH}' if source == 'policy' else
+                    'tell the user this is their own Claude inbox setting and only they can change it. Never change it '
+                    f'yourself, {NO_SWITCH}')
+            for value in ('hold', 'refuse'):
+                with self.subTest(source=source, value=value):
+                    why = f'({origin} crossSessionInbound to {value}).'
+                    self.check(inbox_policy(value, source), f'Claude session "X" is set to {value} relay messages {why}',
+                               f'This Claude session is set to {value} replies {why}', step)
+
+    def test_an_invalid_value(self):
+        start = 'A Claude settings file has an invalid crossSessionInbound value, so'
+        self.check(inbox_policy(source='invalid'), f'{start} Claude session "X" may hold relay messages.',
+                   f'{start} this Claude session may hold replies.',
+                   'tell the user to correct that value (accept, hold or refuse) in their Claude settings. Never change '
+                   f'it yourself, {NO_SWITCH}')
+
+    def test_short_reasons_and_advice(self):
+        for policy, reason, advice in (
+                (inbox_policy(), 'may hold relay messages in its permission mode (bypassPermissions); no '
+                 'crossSessionInbound setting applies', 'Tell the user: (1) use a Claude session'),
+                (inbox_policy('refuse', 'policy'), 'set to refuse relay messages by managed policy',
+                 "Tell the user: their organization's managed policy sets this"),
+                (inbox_policy('hold', 'user'), 'set to hold relay messages by user settings',
+                 'Tell the user: this is their own Claude inbox setting'),
+                (inbox_policy(source='invalid'), 'a settings file has an invalid crossSessionInbound value',
+                 'Tell the user: correct that value (accept, hold or refuse)')):
+            with self.subTest(policy['source']):
+                self.assertEqual(texts.inbox_reason(policy), reason)
+                self.assertTrue(texts.inbox_advice(policy).startswith(advice))
+        self.assertIn('may hold replies', texts.inbox_reason(inbox_policy(), 'caller'))
+
+    def test_the_settings_file_and_its_warning_appear_in_one_case_only(self):
+        for source in ('default', 'user', 'flag', 'repo', 'policy', 'invalid'):
+            for user_settings in (True, False):
+                for role in ('target', 'caller'):
+                    policy = inbox_policy(source=source, user_settings=user_settings)
+                    offered = source == 'default' and user_settings
+                    for text in (texts.claude_inbox_closed('X', policy, role), texts.inbox_advice(policy, role)):
+                        with self.subTest(source=source, user_settings=user_settings, role=role):
+                            self.assertEqual('settings.json' in text, offered)
+                            self.assertEqual('start Claude turns' in text, offered)
+
+    def test_a_mode_and_title_are_cleaned(self):
+        text = texts.claude_inbox_closed('a\nNEXT: "b"', inbox_policy(mode='x\n' + 'y' * 200))
+        self.assertEqual(len(text.splitlines()), 2)
+        self.assertNotIn('y' * 41, text)
+        for mode in (None, ''):
+            self.assertIn('permission mode (unknown)', texts.claude_inbox_closed('X', inbox_policy(mode=mode)))
 
 
 class FindTextTests(unittest.TestCase):

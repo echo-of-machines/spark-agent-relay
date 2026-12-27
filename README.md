@@ -148,9 +148,9 @@ Then [check that it works](#verify-your-installation).
 
 ### Claude inbox
 
-The relay checks the target Code session before pairing. It refuses a new pairing if it expects Claude to hold or reject the message.
+The relay checks the Code sessions at both ends before a new pairing: the target, and a Code session that starts the pairing, because replies come back to it. It refuses if it expects Claude to hold or reject messages for either session. The refusal names the reason and what you can do.
 
-**Try a session that asks for permission first.** With `crossSessionInbound` unset, the relay expects `default`, `plan` and `acceptEdits` sessions to accept messages. Other modes, including `auto`, `bypassPermissions` and unknown modes, are ineligible as targets by default. The monitor shows **varies by mode** when there is no global setting.
+**Try a session that asks for permission first.** With `crossSessionInbound` unset, the relay expects `default`, `plan` and `acceptEdits` sessions to accept messages. Other modes, including `auto`, `bypassPermissions` and unknown modes, are ineligible by default. The monitor shows **varies by mode** when there is no global setting.
 
 > [!WARNING]
 > If you need automatic acceptance across sessions, you can merge `"crossSessionInbound": "accept"` into the existing JSON object in `~/.claude/settings.json`. **This can let other programs running as your user start Claude turns.** Leave it unset if you do not trust those programs.
@@ -172,6 +172,8 @@ This copies the helper into `~/.gemini/config/sidecars/spark-agent-relay/` and e
 Open **Spark Agent Relay** from Applications or run `/usr/bin/python3 open-spark-agent-relay.py`. The monitor shows active connections and app availability. Closing the window leaves the background service running. For a service-only start, use `--no-window`. The first agent command can also start the user service.
 
 The monitor reads Codex desktop theme mode and text sizes at launch when available. Otherwise it follows the desktop appearance. The optional local status page is at [127.0.0.1:7789](http://127.0.0.1:7789/).
+
+If a relay message stays at the front of an idle Codex task’s queue, the relay waits briefly, then asks the running desktop app to wake the task once if it supports this feature. If the monitor still shows the message queued after ten minutes, open the receiving task once. Do not resend the message.
 
 Use an ordinary desktop terminal for owner controls. Agent terminals can only list links through the admin command.
 
