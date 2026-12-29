@@ -20,7 +20,7 @@
   一台 Linux 桌面电脑。你已经打开的那些应用。谁和谁对话，由你决定。
 </p>
 
-<p align="center"><sub>本页是<a href="../../README.md">英文版 README</a> 的译文，对应版本 3.5.0。如有出入，以英文版为准。程序本身、程序的命令以及智能体看到的消息均为英文。</sub></p>
+<p align="center"><sub>本页是<a href="../../README.md">英文版 README</a> 的译文，对应版本 3.5.1。如有出入，以英文版为准。程序本身、程序的命令以及智能体看到的消息均为英文。</sub></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Linux-2f81f7" alt="平台：Linux">

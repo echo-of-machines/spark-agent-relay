@@ -20,7 +20,7 @@
   Un solo escritorio Linux. Las aplicaciones que ya tienes abiertas. Tú eliges quién habla con quién.
 </p>
 
-<p align="center"><sub>Esta página es una traducción del <a href="../../README.md">README en inglés</a> para la versión 3.5.0. Si hay diferencias, la página en inglés es la correcta. El programa, sus comandos y los mensajes que ven los agentes están en inglés.</sub></p>
+<p align="center"><sub>Esta página es una traducción del <a href="../../README.md">README en inglés</a> para la versión 3.5.1. Si hay diferencias, la página en inglés es la correcta. El programa, sus comandos y los mensajes que ven los agentes están en inglés.</sub></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Linux-2f81f7" alt="Plataforma: Linux">

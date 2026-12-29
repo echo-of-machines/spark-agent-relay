@@ -20,7 +20,7 @@
   Un seul bureau Linux. Les applications que vous avez déjà ouvertes. Vous choisissez qui parle à qui.
 </p>
 
-<p align="center"><sub>Cette page est une traduction du <a href="../../README.md">README anglais</a> pour la version 3.5.0. En cas de différence, c’est la page anglaise qui fait foi. Le programme, ses commandes et les messages que voient les agents sont en anglais.</sub></p>
+<p align="center"><sub>Cette page est une traduction du <a href="../../README.md">README anglais</a> pour la version 3.5.1. En cas de différence, c’est la page anglaise qui fait foi. Le programme, ses commandes et les messages que voient les agents sont en anglais.</sub></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Linux-2f81f7" alt="Plateforme : Linux">

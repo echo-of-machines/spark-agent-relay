@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 
-VERSION = '3.5.0'
+VERSION = '3.5.1'
 
 # Delivery
 CONFIRM_WINDOW_S = 20          # CLI waits this long for a first outcome

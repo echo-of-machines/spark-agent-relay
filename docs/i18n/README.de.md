@@ -20,7 +20,7 @@
   Ein Linux-Desktop. Die Apps, die du ohnehin geöffnet hast. Du bestimmst, wer mit wem spricht.
 </p>
 
-<p align="center"><sub>Diese Seite ist eine Übersetzung der <a href="../../README.md">englischen README</a> für Version 3.5.0. Bei Abweichungen gilt die englische Seite. Das Programm, seine Befehle und die Nachrichten, die Agenten sehen, sind auf Englisch.</sub></p>
+<p align="center"><sub>Diese Seite ist eine Übersetzung der <a href="../../README.md">englischen README</a> für Version 3.5.1. Bei Abweichungen gilt die englische Seite. Das Programm, seine Befehle und die Nachrichten, die Agenten sehen, sind auf Englisch.</sub></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Linux-2f81f7" alt="Plattform: Linux">

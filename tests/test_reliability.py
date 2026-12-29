@@ -443,6 +443,34 @@ class Compatibility(ServiceCase):
         with self.assertRaises(IdentityError):
             resolver.resolve(24, 'send')
 
+    async def test_renamed_app_binary(self):
+        """Antigravity 2.43 (Snap revision 101) renamed its main program to antigravity-app."""
+        resolver = IdentityResolver(self.paths, Proc(self.paths.proc_root), StubClaude(self.paths), lambda _: None)
+        def root(revision):
+            return Path('/snap/antigravity') / revision / 'opt/antigravity'
+        write_proc(self.paths, 22, ppid=1, exe=root('101') / 'antigravity-app')
+        write_proc(self.paths, 23, ppid=22, exe=root('101') / 'resources/bin/language_server')
+        write_proc(self.paths, 24, ppid=23, exe='/bin/bash', environ={'ANTIGRAVITY_CONVERSATION_ID': base.RAW})
+        self.assertEqual(resolver.resolve(24, 'receive').endpoint_id, base.TARGET)
+        # The app's own helper (same program, started by the language server) is still not a conversation.
+        write_proc(self.paths, 25, ppid=23, exe=root('101') / 'antigravity-app')
+        write_proc(self.paths, 26, ppid=25, exe='/bin/bash', environ={'ANTIGRAVITY_CONVERSATION_ID': base.RAW})
+        with self.assertRaises(IdentityError) as error:
+            resolver.resolve(26, 'send')
+        self.assertIn('Antigravity helper', error.exception.text)
+        for parent in (root('102') / 'antigravity-app', root('101') / 'other-app'):
+            write_proc(self.paths, 22, ppid=1, exe=parent)
+            with self.assertRaises(IdentityError):
+                resolver.resolve(24, 'send')
+        # The native package, should it adopt the same name.
+        native = self.paths.antigravity_exe.parent
+        write_proc(self.paths, 22, ppid=1, exe=native / 'antigravity-app')
+        write_proc(self.paths, 23, ppid=22, exe=self.paths.antigravity_server)
+        self.assertEqual(resolver.resolve(24, 'receive').endpoint_id, base.TARGET)
+        write_proc(self.paths, 22, ppid=1, exe='/tmp/antigravity-app')
+        with self.assertRaises(IdentityError):
+            resolver.resolve(24, 'send')
+
     async def test_empty_index_is_inconclusive_but_missing_in_populated_index_counts(self):
         ag = AntigravityTransport(self.paths)
         with closing(sqlite3.connect(self.paths.antigravity_db)) as db:

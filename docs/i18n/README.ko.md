@@ -20,7 +20,7 @@
   Linux 데스크톱 한 대. 이미 열어 둔 앱 그대로. 누가 누구와 대화할지는 직접 정합니다.
 </p>
 
-<p align="center"><sub>이 페이지는 버전 3.5.0의 <a href="../../README.md">영어 README</a>를 번역한 것입니다. 내용이 서로 다르면 영어 페이지가 맞습니다. 프로그램과 명령, 에이전트가 보는 메시지는 영어로 되어 있습니다.</sub></p>
+<p align="center"><sub>이 페이지는 버전 3.5.1의 <a href="../../README.md">영어 README</a>를 번역한 것입니다. 내용이 서로 다르면 영어 페이지가 맞습니다. 프로그램과 명령, 에이전트가 보는 메시지는 영어로 되어 있습니다.</sub></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Linux-2f81f7" alt="플랫폼: Linux">

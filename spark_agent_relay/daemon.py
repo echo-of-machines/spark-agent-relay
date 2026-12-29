@@ -38,7 +38,7 @@ from spark_agent_relay.codex.ipc import CodexIPCClient
 from spark_agent_relay.codex.transport import CodexTransport
 from spark_agent_relay.config import BOARD_HOST, BOARD_PORT, BODY_MAX_BYTES, EXIT_OK, EXIT_UNAVAILABLE, VERSION, Paths
 from spark_agent_relay.dispatch import Dispatcher
-from spark_agent_relay.identity import IdentityResolver
+from spark_agent_relay.identity import ANTIGRAVITY_APP_NAMES, IdentityResolver
 from spark_agent_relay.model import Caller, Side
 from spark_agent_relay.procfs import Proc
 from spark_agent_relay.service import RelayService, Result
@@ -118,7 +118,7 @@ def _runtime(paths: Paths, proc: Proc, claude: ClaudeDiscovery, pid: int) -> str
         return 'a Claude Code session'
     if exe.name == 'codex' or exe == paths.codex_exe:
         return 'the Codex app-server' if 'app-server' in proc.cmdline(pid) else 'a codex process'
-    if exe.name in ('agy', 'language_server', 'antigravity'):
+    if exe.name in ('agy', 'language_server', *ANTIGRAVITY_APP_NAMES):
         return 'Antigravity'
     if exe == paths.chatgpt_exe:
         return 'the ChatGPT app'

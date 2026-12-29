@@ -42,6 +42,8 @@ LABEL_CODEX_UNKNOWN = 'an unknown Codex task'
 LABEL_CODEX_NOT_DESKTOP = 'a Codex task not started in Codex Desktop'
 
 _DELETED = ' (deleted)'   # the kernel's suffix on /proc/<pid>/exe after the binary was replaced
+# The main Antigravity program. Version 2.43 renamed it from antigravity to antigravity-app.
+ANTIGRAVITY_APP_NAMES = ('antigravity', 'antigravity-app')
 
 
 def unsupported_text(label: str) -> str:
@@ -119,7 +121,7 @@ class IdentityResolver:
                     if rows:
                         return Caller(Side.ANTIGRAVITY, rows[0].id, rows[0].title, pid)
                 raise _refuse(pid, 'unverified Antigravity caller', unsupported_text('unknown Antigravity session'))
-            if exe == self.paths.antigravity_exe or exe.name in ('agy', 'antigravity'):
+            if exe == self.paths.antigravity_exe or exe.name in ('agy', *ANTIGRAVITY_APP_NAMES):
                 raise _refuse(pid, 'outside Antigravity Desktop session', unsupported_text('Antigravity helper'))
             if exe == self.paths.chatgpt_exe:
                 raise _refuse(pid, LABEL_CHATGPT, unsupported_text(LABEL_CHATGPT))
@@ -128,13 +130,16 @@ class IdentityResolver:
         raise _refuse(pid, 'no agent runtime', NOT_AGENT_TEXT, _NoRuntime)
 
     def _antigravity_runtime(self, server, parent):
+        """Is `parent`, the process that started this language server, the Antigravity app it ships with?"""
+        if parent is None or parent.name not in ANTIGRAVITY_APP_NAMES:
+            return False
         if server == self.paths.antigravity_server:
-            return parent == self.paths.antigravity_exe
+            return parent.parent == self.paths.antigravity_exe.parent
         # /proc reports the numeric mount even when launched via the current symlink.
         # The app and its server must belong to the same revision during a refresh.
         match = re.fullmatch(r'(/snap/antigravity/[0-9]+/opt/antigravity)/resources/bin/language_server',
                              str(server))
-        return bool(match and parent == Path(match[1]) / 'antigravity')
+        return bool(match and parent.parent == Path(match[1]))
 
     def _claude(self, pid: int, engine: int) -> Caller:
         session = self.claude.by_engine_pid(engine)

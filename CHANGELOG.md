@@ -1,5 +1,9 @@
 # Spark Agent Relay release notes
 
+## 3.5.1 · Works with Antigravity 2.43 again
+
+- Antigravity 2.43 renamed its main program from `antigravity` to `antigravity-app`. The relay did not recognize the new name, so every command from an Antigravity conversation was refused as an “unknown Antigravity session”. It now accepts both names. Confirmed on the Snap package only.
+
 ## 3.5.0 · Clearer Claude inbox guidance, and waking idle Codex tasks
 
 ### Claude inbox

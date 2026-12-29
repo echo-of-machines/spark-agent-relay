@@ -20,7 +20,7 @@
   Um único desktop Linux. Os aplicativos que você já tem abertos. Você escolhe quem fala com quem.
 </p>
 
-<p align="center"><sub>Esta página é uma tradução do <a href="../../README.md">README em inglês</a> da versão 3.5.0. Se houver diferenças, a página em inglês é a correta. O programa, seus comandos e as mensagens que os agentes veem estão em inglês.</sub></p>
+<p align="center"><sub>Esta página é uma tradução do <a href="../../README.md">README em inglês</a> da versão 3.5.1. Se houver diferenças, a página em inglês é a correta. O programa, seus comandos e as mensagens que os agentes veem estão em inglês.</sub></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Linux-2f81f7" alt="Plataforma: Linux">

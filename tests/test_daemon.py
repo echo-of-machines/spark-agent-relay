@@ -160,7 +160,9 @@ class RefusalTests(TempCase):
 
     def test_under_the_apps_themselves(self):
         for exe, label in ((self.paths.chatgpt_exe, 'ChatGPT'), (self.paths.claude_desktop_exe, 'Claude Desktop'),
-                           ('/opt/tools/codex', 'codex')):
+                           ('/opt/tools/codex', 'codex'),
+                           ('/snap/antigravity/98/opt/antigravity/antigravity', 'Antigravity'),
+                           ('/snap/antigravity/101/opt/antigravity/antigravity-app', 'Antigravity')):
             relayd_process(self.paths, parent_exe=exe)
             self.assertIn(label, daemon.refusal(self.paths, self.proc, 7000))
 

@@ -20,7 +20,7 @@
   1 台の Linux デスクトップで、すでに開いているアプリをそのまま使います。誰が誰と話すかは自分で決められます。
 </p>
 
-<p align="center"><sub>このページは、バージョン 3.5.0 の<a href="../../README.md">英語版 README</a> の翻訳です。内容が異なる場合は、英語版が正となります。プログラム本体、コマンド、エージェントに表示されるメッセージは英語です。</sub></p>
+<p align="center"><sub>このページは、バージョン 3.5.1 の<a href="../../README.md">英語版 README</a> の翻訳です。内容が異なる場合は、英語版が正となります。プログラム本体、コマンド、エージェントに表示されるメッセージは英語です。</sub></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Linux-2f81f7" alt="プラットフォーム：Linux">
